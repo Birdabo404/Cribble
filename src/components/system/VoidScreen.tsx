@@ -78,6 +78,15 @@ const COPY: Record<VoidScreenVariant, VoidCopy> = {
   }
 }
 
+// The accent wash behind the status code: a soft disc whose falloff is
+// written out as gradient stops, one every 40px from the centre. (It was a
+// 560px two-stop gradient under a 64px blur filter; these alphas are that
+// blurred profile, so the picture is the same without the filter pass.)
+const WASH_FALLOFF = [0.711, 0.683, 0.608, 0.5, 0.378, 0.257, 0.151, 0.074, 0.028, 0.008, 0]
+const WASH_GRADIENT = `radial-gradient(circle closest-side, ${WASH_FALLOFF.map(
+  (alpha, i) => `${accentA(alpha)} ${i * 40}px`
+).join(', ')})`
+
 export function VoidScreen({ variant }: { variant: VoidScreenVariant }) {
   const copy = COPY[variant]
 
@@ -86,8 +95,8 @@ export function VoidScreen({ variant }: { variant: VoidScreenVariant }) {
       {/* faint accent wash behind the status code */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[560px] w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-[0.1] blur-3xl"
-        style={{ background: `radial-gradient(circle, ${ACCENT}, transparent 70%)` }}
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[800px] w-[800px] -translate-x-1/2 -translate-y-1/2 opacity-[0.1]"
+        style={{ background: WASH_GRADIENT }}
       />
       {/* thin horizon line — single retro accent, same as the landing hero */}
       <div
@@ -248,14 +257,24 @@ export function VoidScreen({ variant }: { variant: VoidScreenVariant }) {
 
       <style jsx global>{`
         /* Deep-space field, same recipe as the landing hero (.lx-hero):
-           three coprime speck tiles over the zenith→deep gradient. */
+           three coprime speck tiles over the zenith→deep gradient. The
+           gradient is a radial one whose ellipse is so wide that only y
+           moves the colour — pixel for pixel linear-gradient(180deg, …),
+           but Firefox's software WebRender caches a radial gradient as a
+           texture where it re-shades a linear one under every asteroid
+           pass. */
         .void-scene {
           background-color: var(--space-deep);
           background-image:
             radial-gradient(1.2px 1.2px at 22px 84px, rgb(190 210 255 / 0.32) 50%, transparent 55%),
             radial-gradient(1px 1px at 118px 31px, rgb(255 255 255 / 0.22) 50%, transparent 55%),
             radial-gradient(1.6px 1.6px at 73px 156px, rgb(165 195 255 / 0.17) 50%, transparent 55%),
-            linear-gradient(180deg, var(--space-zenith) 0%, var(--space-mid) 52%, var(--space-deep) 100%);
+            radial-gradient(
+              ellipse 1000000% 100% at 50% 0,
+              var(--space-zenith) 0%,
+              var(--space-mid) 52%,
+              var(--space-deep) 100%
+            );
           background-size: 210px 210px, 260px 260px, 320px 320px, 100% 100%;
         }
         /* Light mode: the site-wide flat professional-white canvas. */
@@ -318,13 +337,23 @@ export function VoidScreen({ variant }: { variant: VoidScreenVariant }) {
           margin: 0 0.05em;
           animation: vs-bob 6.8s ease-in-out 1.6s infinite alternate;
         }
+        /* Soft by construction: the stops are the falloff a 0.06em blur
+           used to produce, so the pulsing glow needs no filter. */
         .vs-zero-glow {
           position: absolute;
-          width: 132%;
-          height: 132%;
-          border-radius: 9999px;
-          background: radial-gradient(circle, rgb(var(--accent-rgb) / 0.16), transparent 65%);
-          filter: blur(0.06em);
+          width: 158%;
+          height: 158%;
+          background: radial-gradient(
+            circle closest-side,
+            rgb(var(--accent-rgb) / 0.133),
+            rgb(var(--accent-rgb) / 0.118) 16.7%,
+            rgb(var(--accent-rgb) / 0.087) 33.3%,
+            rgb(var(--accent-rgb) / 0.053) 50%,
+            rgb(var(--accent-rgb) / 0.021) 66.7%,
+            rgb(var(--accent-rgb) / 0.009) 75%,
+            rgb(var(--accent-rgb) / 0.003) 83.3%,
+            rgb(var(--accent-rgb) / 0) 91.7%
+          );
           animation: vs-glow 7s ease-in-out infinite;
         }
         @keyframes vs-glow {
