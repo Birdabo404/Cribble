@@ -52,6 +52,7 @@ import {
   whenIdle,
   type LandingMotion
 } from '@/lib/landingMotion'
+import { isGeckoEngine } from '@/lib/browserEngine'
 import { prefersReducedMotion } from '@/lib/motion'
 import { createHeroPin } from './hero/heroPin'
 
@@ -713,7 +714,12 @@ function armLandingRuntime(
     html.classList.add('lx-motion-full')
     cleanups.push(() => html.classList.remove('lx-motion-full'))
 
-    cleanups.push(startVelocityFeedback(motion, liveSmoother))
+    // Gecko sits out the grain's velocity thickening: retargeting the
+    // opacity of a viewport-sized sheet every scroll frame is cheap for
+    // Blink's compositor but a full re-composite in WebRender.
+    if (!isGeckoEngine()) {
+      cleanups.push(startVelocityFeedback(motion, liveSmoother))
+    }
     cleanups.push(startAtmosphereScrub(motion))
 
     if (els.hero) {
