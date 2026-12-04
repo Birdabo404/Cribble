@@ -60,14 +60,15 @@ function grainTile(size) {
     .toBuffer()
 }
 
-// The snow the CRT shows between channels. Matches the measured output of
-// the old stack (feTurbulence over #070706, then grayscale → brightness
-// 0.7 → contrast 1.2): mean 56, sigma 19, clipped to 0..128.
+// The snow the CRT shows between channels. Matches the old stack
+// (feTurbulence over #070706, then grayscale → brightness 0.7 → contrast
+// 1.2) as measured on screen under the tube overlays: mean 56, sigma 28,
+// clipped to 0..128.
 function crtStaticTile(size) {
   const rnd = mulberry32(0xc47)
   const data = Buffer.alloc(size * size)
   for (let i = 0; i < size * size; i++) {
-    data[i] = Math.round(clamp(56 + gaussian(rnd) * 19, 0, 128))
+    data[i] = Math.round(clamp(56 + gaussian(rnd) * 28, 0, 128))
   }
   return sharp(data, { raw: { width: size, height: size, channels: 1 } })
     .toColourspace('b-w')

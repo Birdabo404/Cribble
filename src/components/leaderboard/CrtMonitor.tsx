@@ -46,6 +46,7 @@ import {
 import type { SlopStatus } from '@/components/leaderboard/SlopChannel'
 import { useSfx } from '@/components/sfx/SfxProvider'
 import { isXAvatarUrl, xAvatarRefreshUrl } from '@/lib/avatarRefresh'
+import { isGeckoEngine } from '@/lib/browserEngine'
 import { prefersReducedMotion } from '@/lib/motion'
 
 gsap.registerPlugin(useGSAP)
@@ -378,7 +379,6 @@ export const CrtMonitor = memo(function CrtMonitor({
   const flickerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const staticRef = useRef<HTMLDivElement>(null)
-  const rollbarRef = useRef<HTMLDivElement>(null)
   const ledRef = useRef<HTMLSpanElement>(null)
   const scoreRef = useRef<HTMLSpanElement>(null)
   const barRef = useRef<HTMLSpanElement>(null)
@@ -466,6 +466,8 @@ export const CrtMonitor = memo(function CrtMonitor({
       if (paused) a.pause()
       else a.resume()
     })
+    // The CSS loops (rollbar, static crawl, AWAITING blink) park with it.
+    if (rootRef.current) rootRef.current.dataset.paused = String(paused)
   }, [])
 
   useEffect(() => {
@@ -492,7 +494,7 @@ export const CrtMonitor = memo(function CrtMonitor({
         holdsRef.current.offscreen = !entries.some((e) => e.isIntersecting)
         syncPlayState()
       },
-      { rootMargin: '25% 0px 25% 0px' }
+      { rootMargin: '40px 0px 40px 0px' }
     )
     io.observe(root)
     const onVis = () => {
@@ -608,7 +610,9 @@ export const CrtMonitor = memo(function CrtMonitor({
     if (!root) return
     const anims: Ambient[] = []
     const flickerEl = flickerRef.current
-    if (flickerEl) {
+    // Not on Gecko: each opacity nudge re-rasterizes the whole tube there
+    // instead of recompositing a layer, nine times a second.
+    if (flickerEl && !isGeckoEngine()) {
       anims.push(
         createTimer({
           duration: 110,
@@ -616,16 +620,6 @@ export const CrtMonitor = memo(function CrtMonitor({
           onLoop: () => {
             flickerEl.style.opacity = (0.965 + Math.random() * 0.035).toFixed(3)
           }
-        })
-      )
-    }
-    if (rollbarRef.current) {
-      anims.push(
-        animate(rollbarRef.current, {
-          y: ['-120%', '760%'],
-          duration: 6800,
-          loop: true,
-          ease: 'linear'
         })
       )
     }
@@ -718,7 +712,9 @@ export const CrtMonitor = memo(function CrtMonitor({
           tl.fromTo(
             tubeRef.current,
             { filter: 'brightness(2.4)' },
-            { filter: 'brightness(1)', duration: 0.55, ease: 'power2.out' },
+            // clearProps: a resting brightness(1) is a no-op that still
+            // routes the whole tube through a filter surface.
+            { filter: 'brightness(1)', duration: 0.55, ease: 'power2.out', clearProps: 'filter' },
             0.72
           )
         }
@@ -1106,7 +1102,7 @@ export const CrtMonitor = memo(function CrtMonitor({
                 ) : null}
               </div>
               <div className="crt-scanlines" aria-hidden />
-              <div ref={rollbarRef} className="crt-rollbar" aria-hidden />
+              <div className="crt-rollbar" aria-hidden />
               <div className="crt-vignette" aria-hidden />
               <div className="crt-glass" aria-hidden />
             </button>
@@ -1243,6 +1239,11 @@ export const CrtMonitor = memo(function CrtMonitor({
           pointer-events: none;
           border: 2px solid transparent;
           border-radius: 9px;
+          /* globals.css still carries an older .crt-screen::after — a 2%
+             band swept across the element every 100ms. It landed on this
+             ring by name, invisibly, and repainted the tube at 10Hz. */
+          background: none;
+          animation: none;
         }
         .crt-screen:focus-visible {
           outline: none;
@@ -1776,14 +1777,17 @@ export const CrtMonitor = memo(function CrtMonitor({
             transparent
           );
           transform: translateY(-120%);
-          /* anime.js retargets y every frame for the whole session. */
           will-change: transform;
+          animation: crt-rollbar 6.8s linear infinite;
+        }
+        @keyframes crt-rollbar {
+          to {
+            transform: translateY(760%);
+          }
         }
         /* The noise sheet overhangs the screen by one tile (160×96) so the
-           crawl can ride transform instead of background-position: the
-           SVG turbulence + color filter rasterize once and the steps(5)
-           shift is compositor-only, not a full-screen repaint per step.
-           The screen's overflow:hidden clips the overhang. */
+           crawl can ride transform instead of background-position. The
+           screen's overflow:hidden clips the overhang. */
         .crt-static {
           position: absolute;
           inset: -96px 0 0 -160px;
@@ -1792,9 +1796,10 @@ export const CrtMonitor = memo(function CrtMonitor({
           /* Black-and-white snow — dead air between dossiers is monochrome,
              the phosphor only comes back once a channel locks. */
           background-color: #070706;
-          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+          /* Pre-graded snow (scripts/make-perf-textures.mjs): the same
+             monochrome the old turbulence + filter chain produced. */
+          background-image: url('/textures/crt-static-160.png');
           background-size: 160px 160px;
-          filter: grayscale(1) brightness(0.7) contrast(1.2);
           will-change: transform;
           animation: crt-static-crawl 0.42s steps(5) infinite;
         }
@@ -1813,15 +1818,32 @@ export const CrtMonitor = memo(function CrtMonitor({
           inset: 0;
           pointer-events: none;
           border-radius: inherit;
-          background: radial-gradient(
-            118% 102% at 50% 50%,
-            transparent 56%,
-            rgb(0 0 0 / 0.3) 78%,
-            rgb(0 0 0 / 0.66) 100%
-          );
-          box-shadow:
-            inset 0 0 68px 14px rgb(0 0 0 / 0.6),
-            inset 0 0 8px 2px rgb(0 0 0 / 0.65);
+          /* The tube's deep edge used to be a 68px + 8px inset box-shadow,
+             re-blurred on every repaint of the screen under it. These
+             stops are that falloff sampled along one edge; each band is a
+             radial gradient stretched flat (a ramp the rasterizer caches)
+             rather than a linear one. */
+          --crt-edge:
+            rgb(0 0 0 / 0.668) 0%, rgb(0 0 0 / 0.583) 2%, rgb(0 0 0 / 0.495) 4%,
+            rgb(0 0 0 / 0.42) 6%, rgb(0 0 0 / 0.37) 8%, rgb(0 0 0 / 0.317) 12%,
+            rgb(0 0 0 / 0.258) 20%, rgb(0 0 0 / 0.191) 30%, rgb(0 0 0 / 0.133) 40%,
+            rgb(0 0 0 / 0.087) 50%, rgb(0 0 0 / 0.053) 60%, rgb(0 0 0 / 0.03) 70%,
+            rgb(0 0 0 / 0.016) 80%, rgb(0 0 0 / 0.0075) 90%, transparent 100%;
+          background:
+            radial-gradient(ellipse 1000000% 100% at 50% 0, var(--crt-edge)) top / 100% 100px
+              no-repeat,
+            radial-gradient(ellipse 1000000% 100% at 50% 100%, var(--crt-edge)) bottom / 100%
+              100px no-repeat,
+            radial-gradient(ellipse 100% 1000000% at 0 50%, var(--crt-edge)) left / 100px 100%
+              no-repeat,
+            radial-gradient(ellipse 100% 1000000% at 100% 50%, var(--crt-edge)) right / 100px
+              100% no-repeat,
+            radial-gradient(
+              118% 102% at 50% 50%,
+              transparent 56%,
+              rgb(0 0 0 / 0.3) 78%,
+              rgb(0 0 0 / 0.66) 100%
+            );
         }
         .crt-glass {
           position: absolute;
@@ -2085,17 +2107,49 @@ export const CrtMonitor = memo(function CrtMonitor({
           }
         }
 
+        /* Gecko has no cheap path for these: it re-blurs every shadow and
+           drop-shadow on the tube each time anything on it changes. The
+           tight phosphor glows on the hero readouts stay; the blanket 5px
+           haze, the 1px colour fringe on the ~540 portrait cells and the
+           wide cabinet shadow go. Other engines keep all of it. */
+        html[data-engine='gecko'] .crt-bezel {
+          box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / 0.1),
+            inset 0 -2px 0 rgb(0 0 0 / 0.65),
+            inset 2px 0 2px -1px rgb(255 255 255 / 0.04),
+            inset -2px 0 2px -1px rgb(0 0 0 / 0.3),
+            0 12px 24px -16px rgb(0 0 0 / 0.65);
+        }
+        html[data-engine='gecko'] .crt-flicker {
+          will-change: auto;
+        }
+        html[data-engine='gecko'] .crt-chrome,
+        html[data-engine='gecko'] .crt-stage,
+        html[data-engine='gecko'] .crt-av {
+          text-shadow: none;
+        }
+        html[data-engine='gecko'] .crt-hexes polygon[data-state='on'],
+        html[data-engine='gecko'] .crt-mark[data-top='true'] {
+          filter: none;
+        }
+
         /* Reduced motion (or the in-app kill switch): every CSS loop on the
            monitor parks — the static featured card carries the hero. */
         .crt-root[data-reduced='true'] .crt-static,
+        .crt-root[data-reduced='true'] .crt-rollbar,
         .crt-root[data-reduced='true'] .crt-await-title {
           animation: none;
         }
         @media (prefers-reduced-motion: reduce) {
           .crt-static,
+          .crt-rollbar,
           .crt-await-title {
             animation: none;
           }
+        }
+        /* Off screen, frozen under a modal, or in a hidden tab. */
+        .crt-root[data-paused='true'] * {
+          animation-play-state: paused !important;
         }
       `}</style>
     </section>
