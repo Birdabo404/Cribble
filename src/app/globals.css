@@ -1147,11 +1147,10 @@ html.light .pf-page {
    class LandingScrollRuntime adds only when the GSAP chunk has loaded on
    the full capability tier (desktop, fine pointer, ≥4 cores) and the
    ScrollSmoother is live. Without it, none of these rules exist and the
-   landing renders byte-identical to its CSS-only self. Inputs, all
-   written on <html> by the runtime, all defaulting to rest via var()
-   fallbacks:
-     --alt  0..1  page-long descent progress (one ScrollTrigger)
-     --vel  0..1  lerp-smoothed |scroll velocity| (one gsap ticker)
+   landing renders byte-identical to its CSS-only self. The runtime's
+   one CSS input is --vel (0..1, lerp-smoothed |scroll velocity|, one
+   gsap ticker, written on the grain sheet and defaulting to rest via
+   its var() fallback); the atmosphere stack is restyled inline.
 
    The velocity shear (skewY on every .page-zoom-out descent wrapper) is
    retired. Its blanket will-change promoted seven full-height section
@@ -1187,16 +1186,17 @@ html.lx-motion-full:not(.light) .lx-hero-stars {
   transform-origin: 50% 18%;
 }
 
-/* ATMOSPHERE JOURNEY (Layer 7) — dark mode only. The fixed layer stack
-   sits as an earlier sibling of #smooth-wrapper (which ScrollSmoother
-   makes position:fixed, so tree order keeps page content painting on
-   top), and .lx-descent goes background:none while this is active (see
-   Descent.tsx). Each layer is a static gradient cross-faded purely by
-   element opacity derived from --alt — compositor work, no giant
-   gradient repaints per frame. The journey: space-black → stratosphere
-   #0b1b3a → #1a2340 → dusk ember at touchdown; star tiles thin out as
-   the atmosphere thickens. html.light never displays the stack, so the
-   dossier theme ignores --alt completely. */
+/* ATMOSPHERE JOURNEY (Layer 7) — dark mode only. The fixed stack sits as
+   an earlier sibling of #smooth-wrapper (which ScrollSmoother makes
+   position:fixed, so tree order keeps page content painting on top), and
+   .lx-descent goes background:none while this is active (see
+   Descent.tsx). Two layers over the --space-deep base: the star field
+   (stars at infinity shouldn't ride the airframe) and one tint layer
+   carrying the journey — space-black → stratosphere #0b1b3a → #1a2340 →
+   dusk ember at touchdown. Both are restyled inline by the scroll
+   runtime, and only when the altitude crosses a step
+   (landing/atmosphere.ts, startAtmosphereScrub), so neither needs
+   promoting. html.light never displays the stack. */
 .lx-atmo {
   display: none;
 }
@@ -1205,58 +1205,34 @@ html.lx-motion-full:not(.light) .lx-atmo {
   position: fixed;
   inset: 0;
   pointer-events: none;
+  /* the hero's own backdrop settles to --space-deep at the fold; basing
+     the stack on the same token keeps hero → descent one continuous
+     column */
+  background: var(--space-deep);
 }
 .lx-atmo > div {
   position: absolute;
   inset: 0;
-  /* Promotion is what actually makes the crossfade "compositor work, no
-     giant gradient repaints": a style-driven opacity change on an
-     unpromoted element repaints it, and these are four viewport-sized
-     gradients retargeted every frame --alt moves. The stack only displays
-     under html.lx-motion-full, so no other page pays the layer cost. */
-  will-change: opacity;
+  overflow: hidden;
 }
-/* the hero's own backdrop settles to --space-deep at the fold; basing the
-   stack on the same token keeps hero → descent one continuous column */
-.lx-atmo-base {
-  background: var(--space-deep);
+/* The speck tiles .lx-descent carries off the full tier, as one strip
+   per lattice row (landing/StarRows.tsx): `top` (inline) is the row's y
+   in its lattice, and the speck sits on the strip's centre line. */
+.lx-atmo-stars > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  margin-top: -2px;
+  background-repeat: repeat-x;
 }
-/* same speck tiles .lx-descent used to carry; now fixed (stars at
-   infinity shouldn't ride the airframe) and fading toward 0 with --alt */
-.lx-atmo-stars {
-  background-image:
-    radial-gradient(1.2px 1.2px at 37px 63px, rgb(190 210 255 / 0.22) 50%, transparent 55%),
-    radial-gradient(1px 1px at 141px 158px, rgb(255 255 255 / 0.14) 50%, transparent 55%);
-  background-size: 240px 240px, 300px 300px;
-  opacity: calc(1 - clamp(0, calc((var(--alt, 0) - 0.08) / 0.55), 0.96));
+.lx-atmo-stars-a {
+  background-image: radial-gradient(1.2px 1.2px at 37px 50%, rgb(190 210 255 / 0.22) 50%, transparent 55%);
+  background-size: 240px 100%;
 }
-/* stratosphere blue arrives through the early-mid descent */
-.lx-atmo-strato {
-  background: linear-gradient(
-    180deg,
-    rgb(11 27 58 / 0.05),
-    rgb(11 27 58 / 0.16)
-  );
-  opacity: clamp(0, calc((var(--alt, 0) - 0.12) / 0.24), 1);
-}
-/* deeper mesosphere tone stacks on through the middle stages */
-.lx-atmo-meso {
-  background: linear-gradient(
-    180deg,
-    rgb(26 35 64 / 0.04),
-    rgb(26 35 64 / 0.18)
-  );
-  opacity: clamp(0, calc((var(--alt, 0) - 0.42) / 0.24), 1);
-}
-/* dusk ember rising from the ground for the final approach — the warm
-   tint under the Touchdown sheet */
-.lx-atmo-dusk {
-  background: radial-gradient(
-    120% 85% at 50% 100%,
-    rgb(var(--ember-rgb) / 0.11),
-    transparent 62%
-  );
-  opacity: clamp(0, calc((var(--alt, 0) - 0.7) / 0.24), 1);
+.lx-atmo-stars-b {
+  background-image: radial-gradient(1px 1px at 141px 50%, rgb(255 255 255 / 0.14) 50%, transparent 55%);
+  background-size: 300px 100%;
 }
 
 /*

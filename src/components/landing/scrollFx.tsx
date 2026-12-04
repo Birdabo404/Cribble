@@ -54,6 +54,7 @@ import {
 } from '@/lib/landingMotion'
 import { isGeckoEngine } from '@/lib/browserEngine'
 import { prefersReducedMotion } from '@/lib/motion'
+import { ATMOSPHERE_STEPS, atmosphereAt, atmosphereStep } from './atmosphere'
 import { createHeroPin } from './hero/heroPin'
 
 // Instance types derived from the lazy bundle, so nothing here imports
@@ -595,7 +596,7 @@ export function useMaskedLines<T extends HTMLElement>(
  *    publishes the runtime (Stage --p scrubs + SplitText reveals arm; no
  *    smoother, no pin, no spine, no velocity/atmosphere feedback).
  *  · full  — everything: ScrollSmoother, the pinned hero entry, velocity
- *    feedback (--vel) and the atmosphere scrub (--alt), then the runtime
+ *    feedback (--vel) and the atmosphere scrub, then the runtime
  *    publish. The `lx-motion-full` class on <html> is what arms the CSS
  *    consumers (atmosphere layers, hero star layer), so a page without
  *    the chunk renders byte-identical to today.
@@ -710,7 +711,8 @@ function armLandingRuntime(
     const liveSmoother = smoother
     cleanups.push(() => liveSmoother.kill())
 
-    // Arms the pure-CSS consumers: .lx-atmo layers, .lx-hero-stars, skew.
+    // Arms the CSS that only exists on the full tier: the .lx-atmo stack
+    // and the dedicated .lx-hero-stars layer.
     html.classList.add('lx-motion-full')
     cleanups.push(() => html.classList.remove('lx-motion-full'))
 
@@ -783,30 +785,64 @@ function startVelocityFeedback(
 }
 
 /**
- * One page-spanning scrub writes --alt (0 at orbit, 1 at touchdown).
- * Consumers are pure CSS in globals.css: the fixed .lx-atmo gradient
- * layers cross-fade by opacity (compositor-friendly — no giant background
- * repaints) and the star tiles thin out as atmosphere thickens. The write
- * lands on the .lx-atmo stack root, not <html> — every consumer is a
- * child, inheritance carries the value, and the per-scroll-frame style
- * invalidation stays scoped to five fixed layers instead of the whole
- * document. html.light has zero --alt consumers, so the dossier theme
- * ignores the variable completely.
+ * One page-spanning scrub drives the fixed .lx-atmo stack (dark theme
+ * only — html.light never displays it). Progress is snapped to altitude
+ * steps and the two layers are restyled only when the step changes, so a
+ * scroll frame inside a step costs nothing; see landing/atmosphere.ts for
+ * the journey itself.
+ *
+ * The stack is also kept out of the frame entirely until the descent is
+ * about to show: the hero paints an opaque backdrop over the whole
+ * viewport at rest and throughout its pin, so two viewport-sized layers
+ * underneath it would be composited for nothing.
  */
 function startAtmosphereScrub(motion: LandingMotion): () => void {
   const { ScrollTrigger } = motion
-  const atmo =
-    document.querySelector<HTMLElement>('.lx-atmo') ?? document.documentElement
+  const atmo = document.querySelector<HTMLElement>('.lx-atmo')
+  const stars = atmo?.querySelector<HTMLElement>('.lx-atmo-stars')
+  const tint = atmo?.querySelector<HTMLElement>('.lx-atmo-tint')
+  if (!atmo || !stars || !tint) return () => {}
+
+  let lastStep = -1
+  const paint = (progress: number) => {
+    const step = atmosphereStep(progress)
+    if (step === lastStep) return
+    lastStep = step
+    const frame = atmosphereAt(step / ATMOSPHERE_STEPS)
+    tint.style.backgroundImage = frame.tint
+    if (frame.starsOpacity === null) {
+      stars.style.visibility = 'hidden'
+    } else {
+      stars.style.visibility = ''
+      stars.style.opacity = String(frame.starsOpacity)
+    }
+  }
   const trigger = ScrollTrigger.create({
     start: 0,
     end: 'max',
-    onUpdate: (self) => {
-      atmo.style.setProperty('--alt', self.progress.toFixed(4))
-    }
+    onUpdate: (self) => paint(self.progress)
   })
-  atmo.style.setProperty('--alt', trigger.progress.toFixed(4))
+  paint(trigger.progress)
+
+  const descent = document.querySelector<HTMLElement>('.lx-descent')
+  let occlusion: IntersectionObserver | null = null
+  if (descent) {
+    occlusion = new IntersectionObserver(
+      ([entry]) => {
+        atmo.style.visibility = entry.isIntersecting ? '' : 'hidden'
+      },
+      // Back in the frame 200px before the first descent pixel is.
+      { rootMargin: '200px 0px' }
+    )
+    occlusion.observe(descent)
+  }
+
   return () => {
     trigger.kill()
-    atmo.style.removeProperty('--alt')
+    occlusion?.disconnect()
+    atmo.style.visibility = ''
+    tint.style.backgroundImage = ''
+    stars.style.visibility = ''
+    stars.style.opacity = ''
   }
 }
