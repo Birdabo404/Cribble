@@ -1428,6 +1428,46 @@ html.light .notif-scroll::-webkit-scrollbar-thumb {
 }
 
 /*
+ * Firefox glass. One backdrop-filter anywhere on the page — even on a
+ * hidden tooltip — makes Firefox stop caching the star backdrop and the
+ * content apart, so every twinkle repaints every panel (see
+ * SpaceBackdrop). On Gecko the glass materials therefore take the
+ * .glass-lite recipe: the same gradient, border, highlight and shadow,
+ * composited over an opaque scrim instead of a live blur. Every other
+ * engine keeps the blur.
+ */
+html[data-engine='gecko'] .liquid-glass,
+html[data-engine='gecko'] .app-nav-glass-rail {
+  background:
+    linear-gradient(
+      180deg,
+      rgb(var(--glass-tint) / var(--glass-bg-top)),
+      rgb(var(--glass-tint) / var(--glass-bg-bottom))
+    ),
+    var(--background);
+}
+html[data-engine='gecko'] .glass-pop {
+  --glass-pop-scrim: rgb(0 0 0);
+}
+html[data-engine='gecko'].light .glass-pop {
+  --glass-pop-scrim: rgb(255 255 255);
+}
+html[data-engine='gecko'] .app-nav-topbar {
+  --nav-scrim: rgb(0 0 0);
+}
+html[data-engine='gecko'].light .app-nav-topbar {
+  --nav-scrim: rgb(255 255 255);
+}
+html[data-engine='gecko'] .liquid-glass,
+html[data-engine='gecko'] .liquid-glass-inset,
+html[data-engine='gecko'] .glass-pop,
+html[data-engine='gecko'] .app-nav-glass-rail,
+html[data-engine='gecko'] .app-nav-topbar,
+html[data-engine='gecko'] .nav-drawer-scrim {
+  backdrop-filter: none;
+}
+
+/*
  * Leaderboard arena panels — deliberately NOT liquid glass. Solid, deep
  * surfaces with a hairline edge so the scores (not the material) carry the
  * page. A faint top-light gradient keeps them from reading flat-dead.

@@ -125,15 +125,6 @@ function startCartesianLoop({
     raf = requestAnimationFrame(draw)
     const s = state.current
     if (!s.ready) return
-    // Keep the bloom layer in sync with the crisp canvas while it's active.
-    if (bloomCtx) {
-      const on =
-        s.bloom !== "off" && (!s.bloomOnHover || s.isMouseInChart || s.hovered)
-      if (on) {
-        bloomCtx.clearRect(0, 0, cols, rows)
-        bloomCtx.drawImage(canvas, 0, 0)
-      }
-    }
     const tgt = targets.current
     if (s.revision !== lastRevision) {
       lastRevision = s.revision
@@ -285,6 +276,18 @@ function startCartesianLoop({
         c.fillRect(sx + 1, sy, 1, 1)
         c.fillRect(sx, sy - 1, 1, 1)
         c.fillRect(sx, sy + 1, 1, 1)
+      }
+    }
+
+    // [Cribble patch] Mirror into the bloom layer only on frames that
+    // repainted the crisp canvas. Copying on every rAF re-ran the layer's
+    // blur filter at 60Hz under a chart that changes ten times a second.
+    if (bloomCtx) {
+      const on =
+        s.bloom !== "off" && (!s.bloomOnHover || s.isMouseInChart || s.hovered)
+      if (on) {
+        bloomCtx.clearRect(0, 0, cols, rows)
+        bloomCtx.drawImage(canvas, 0, 0)
       }
     }
   }
