@@ -5,8 +5,8 @@
 // period, at the tile's y — but only the strips are painted. Firefox's
 // software WebRender repaints every pixel of a tiled-gradient layer on
 // each frame that moves anything over or under it, so a full-viewport
-// star layer weighed on every frame of the descent scroll; the strips are
-// a percent or two of that area.
+// star layer set the frame cost of the hero pin and of the whole descent
+// scroll; the strips are a percent or two of that area.
 //
 // The speck itself (gradient + horizontal period) lives on each lattice's
 // class in globals.css, next to the tiled backgrounds it mirrors.
@@ -18,6 +18,13 @@ export interface StarLattice {
   /** The speck's y inside the tile, i.e. the first row, in px. */
   y: number
 }
+
+/** Mirrors .lx-hero's three speck tiles. */
+export const HERO_STAR_LATTICES: readonly StarLattice[] = [
+  { className: 'lx-hero-stars-a', period: 210, y: 84 },
+  { className: 'lx-hero-stars-b', period: 260, y: 31 },
+  { className: 'lx-hero-stars-c', period: 320, y: 156 }
+]
 
 /** Mirrors .lx-descent's two speck tiles. */
 export const ATMO_STAR_LATTICES: readonly StarLattice[] = [

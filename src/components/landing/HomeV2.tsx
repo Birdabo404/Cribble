@@ -18,7 +18,11 @@ import { Rail } from '@/components/landing/hero/Rail'
 import { Tower } from '@/components/landing/hero/Tower'
 import { PILOTS } from '@/components/landing/pilots'
 import { LandingScrollRuntime } from '@/components/landing/scrollFx'
-import { ATMO_STAR_LATTICES, StarRows } from '@/components/landing/StarRows'
+import {
+  ATMO_STAR_LATTICES,
+  HERO_STAR_LATTICES,
+  StarRows
+} from '@/components/landing/StarRows'
 // Type-only on purpose: landingLive.ts is server code (service-role
 // client) and must never enter this client bundle.
 import type { GlobePin, LandingLive } from '@/lib/landingLive'
@@ -87,12 +91,12 @@ export default function HomeV2({
       ref={heroRef}
       className="min-h-screen-safe lx-hero text-zinc-100 font-mono selection:bg-accent/20 flex flex-col relative overflow-hidden"
     >
-      {/* star tiles on their own layer so the hero pin can streak them via
-          transform (scaleY) instead of repainting background-size. Hidden
-          (and the tiles stay on .lx-hero itself) until the full tier arms. */}
-      <div
-        aria-hidden
+      {/* the star field on its own layer so the hero pin can streak it via
+          transform (scaleY). Hidden (and the tiles stay on .lx-hero itself)
+          until the full tier arms. */}
+      <StarRows
         className="lx-hero-stars pointer-events-none absolute inset-0"
+        lattices={HERO_STAR_LATTICES}
       />
       {/* thin horizon line — single retro accent. The hero pin flares it
           into the tear at the end of the atmospheric entry (.lx-horizon). */}
