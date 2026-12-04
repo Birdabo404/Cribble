@@ -484,14 +484,6 @@ function ShopFloor() {
           }
         }
 
-        /* Cards flip data-offstage via the shared IntersectionObserver in
-           components/shop/stage.ts; every scene animation under one pauses
-           wholesale. !important is required: the scenes' animation
-           shorthands implicitly reset play-state to running. */
-        [data-offstage] [data-plate-fx] * {
-          animation-play-state: paused !important;
-        }
-
         /* data-perf="low" is set on the shop root by the one-shot device
            heuristic in ShopFloor (≤4GB memory or ≤4 cores): every scene
            parks; a hovered / focused card wakes its own, and the stage well

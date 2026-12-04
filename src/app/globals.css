@@ -4418,6 +4418,24 @@ html[data-nav-exp='0'] .app-nav-rail .nav-row[aria-expanded='true'] > .nav-tip {
 }
 
 /* ---------------------------------------------------------------------------
+   Stage budget — scene roots carry data-offstage while they are off screen
+   (lib/stageVisibility.ts) and every loop under one parks. Paused, not
+   removed, so a returning scene resumes mid-loop. !important is required:
+   the scenes' animation shorthands implicitly reset play-state to running.
+   --------------------------------------------------------------------------- */
+[data-offstage] [data-plate-fx] *,
+[data-offstage] .rk-spin,
+[data-offstage] .rk-glint,
+[data-offstage] .rk-aura,
+[data-offstage] .rk-ember,
+[data-offstage] .rk-crown,
+[data-offstage] .rk-spark,
+[data-offstage] .billboard-live-dot,
+[data-offstage] .billboard-hype-marquee-track {
+  animation-play-state: paused !important;
+}
+
+/* ---------------------------------------------------------------------------
    Billboard flipper v3 — the announcement + hype banner that expands
    in-flow under the nav on the dashboard and leaderboard
    (BillboardTicker.tsx).

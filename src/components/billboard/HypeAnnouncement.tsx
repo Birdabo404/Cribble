@@ -155,7 +155,8 @@ export function HypeAnnouncement({
   item: BillboardHypeItem | BillboardClubItem
   /** The ticker's arm signal (open && !leaving) — false renders resolved. */
   animate: boolean
-  /** The ticker's hover-pause state, passed through to the shader bed. */
+  /** The ticker's pause state (hovered, or scrolled off screen), passed
+   *  through to the shader bed. */
   paused: boolean
   className?: string
 }) {

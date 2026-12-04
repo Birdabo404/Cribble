@@ -18,33 +18,37 @@ import { useEffect, type RefObject } from 'react'
 
 export const OFFSTAGE_ATTR = 'data-offstage'
 
-// One module-level observer shared by every scene root, created lazily on
-// first client use (module scope must stay SSR-safe). The document
-// viewport root covers both axes: a shelf card clipped away by its
-// horizontal scroller has no viewport intersection either, so no
-// per-scroller observers are needed. 150px of rootMargin wakes scenes
-// just before they scroll into view.
-let stageObserver: IntersectionObserver | null = null
+// One module-level observer per rootMargin, shared by every scene root that
+// asks for it and created lazily on first client use (module scope must
+// stay SSR-safe). The document viewport root covers both axes: a shelf
+// card clipped away by its horizontal scroller has no viewport
+// intersection either, so no per-scroller observers are needed.
+const stageObservers = new Map<string, IntersectionObserver>()
 
-function getStageObserver(): IntersectionObserver {
-  if (!stageObserver) {
-    stageObserver = new IntersectionObserver(
+/** Wakes scenes just before they scroll into view. */
+const STAGE_MARGIN = '150px'
+
+function getStageObserver(rootMargin: string): IntersectionObserver {
+  let observer = stageObservers.get(rootMargin)
+  if (!observer) {
+    observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) entry.target.removeAttribute(OFFSTAGE_ATTR)
           else entry.target.setAttribute(OFFSTAGE_ATTR, '')
         }
       },
-      { rootMargin: '150px' }
+      { rootMargin }
     )
+    stageObservers.set(rootMargin, observer)
   }
-  return stageObserver
+  return observer
 }
 
 /** Imperative form for owners that hold elements through ref callbacks
  * rather than a single RefObject. Returns the detach function. */
-export function observeOffstage(el: Element): () => void {
-  const observer = getStageObserver()
+export function observeOffstage(el: Element, rootMargin = STAGE_MARGIN): () => void {
+  const observer = getStageObserver(rootMargin)
   observer.observe(el)
   return () => observer.unobserve(el)
 }
