@@ -49,6 +49,10 @@ import type { BoardFeedReport } from '@/components/leaderboard/burnSource'
 import { cursorProfileUrl } from '@/components/leaderboard/crtFeeds'
 import { CursorOptInModal } from '@/components/leaderboard/CursorOptInModal'
 import {
+  STAT_BAR_GRID_CLS,
+  STAT_ICON_SIZE
+} from '@/components/leaderboard/statBarClasses'
+import {
   IconBolt,
   IconCrownSolid,
   IconFlame,
@@ -414,9 +418,9 @@ export function CursorBoard({
       {/* .bb on the root so the stat strip and the toolbar resolve the same
           tokens as the slab — one register for all three bands. */}
       <div ref={rootRef} className="bb space-y-4">
-        <section className="bb-slab bb-stats">
+        <section className={`bb-slab bb-stats ${STAT_BAR_GRID_CLS}`}>
           <BurnStat
-            icon={<IconUsers size={11} className="bb-ink-2" />}
+            icon={<IconUsers size={STAT_ICON_SIZE} className="shrink-0 bb-ink-2" />}
             label="PLAYERS"
             hint="linked profiles"
           >
@@ -428,7 +432,7 @@ export function CursorBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconFlame size={11} className="bb-ember" />}
+            icon={<IconFlame size={STAT_ICON_SIZE} className="shrink-0 bb-ember" />}
             label="TOKENS TORCHED"
             hint={windowMeta?.label.toLowerCase()}
           >
@@ -436,7 +440,7 @@ export function CursorBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconBolt size={11} className="bb-ember" />}
+            icon={<IconBolt size={STAT_ICON_SIZE} className="shrink-0 bb-ember" />}
             label="AGENTS RUN"
             hint={
               totals
@@ -452,9 +456,10 @@ export function CursorBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconCrownSolid size={11} className="text-[rgb(var(--lb-gold))]" />}
+            icon={<IconCrownSolid size={STAT_ICON_SIZE} className="shrink-0 text-[rgb(var(--lb-gold))]" />}
             label="TOP BURNER"
             hint={leader ? `${formatCompactTokenCount(leader.tokens)} tokens` : undefined}
+            valueTitle={leader ? `@${leader.cursorUsername.toUpperCase()}` : undefined}
             valueStyle={
               leader
                 ? {

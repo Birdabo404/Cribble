@@ -94,19 +94,9 @@ export function BurnStyles() {
       }
 
       /* ================= stat strip ================= */
-      .bb-stats {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        overflow: hidden;
-      }
-      .bb-stat {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        min-width: 0;
-        padding: 16px;
-        text-align: center;
-      }
+      /* Sizing, column weights, and typography come from statBarClasses.ts
+         so TOKENS stays locked to GLOBAL's stat bar; this block only
+         paints the ember hairlines between cells. */
       .bb-stat:nth-child(2) {
         border-left: 1px solid var(--bb-hair);
       }
@@ -117,46 +107,12 @@ export function BurnStyles() {
         border-left: 1px solid var(--bb-hair);
       }
       @media (min-width: 768px) {
-        .bb-stats {
-          grid-template-columns: repeat(4, 1fr);
-        }
         .bb-stat:nth-child(n + 3) {
           border-top: 0;
         }
         .bb-stat:nth-child(3) {
           border-left: 1px solid var(--bb-hair);
         }
-      }
-      .bb-stat-label {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        font-size: 10px;
-        letter-spacing: 0.2em;
-        text-transform: uppercase;
-        color: rgb(var(--bb-ink-2));
-      }
-      .bb-stat-value {
-        max-width: 100%;
-        margin-top: 10px;
-        overflow: hidden;
-        font-family: var(--bb-pixel);
-        font-size: clamp(11px, 2.6vw, 16px);
-        line-height: 1.2;
-        color: rgb(var(--bb-ink));
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .bb-stat-hint {
-        max-width: 100%;
-        margin-top: 6px;
-        font-size: 10px;
-        line-height: 1.6;
-        letter-spacing: 0.16em;
-        color: rgb(var(--bb-ink-2));
-        text-wrap: balance;
       }
 
       /* ================= toolbar ================= */

@@ -48,6 +48,14 @@ import {
 } from '@/components/leaderboard/icons'
 import { PlateLayer } from '@/components/cosmetics/PlateLayer'
 import { AiBoard } from '@/components/leaderboard/AiBoard'
+import {
+  STAT_BAR_GRID_CLS,
+  STAT_CELL_CLS,
+  STAT_HINT_CLS,
+  STAT_ICON_SIZE,
+  STAT_LABEL_CLS,
+  STAT_VALUE_CLS
+} from '@/components/leaderboard/statBarClasses'
 import { BurnSeg } from '@/components/leaderboard/burn/BurnSeg'
 import { BurnStyles } from '@/components/leaderboard/burn/BurnStyles'
 import { StandingsScopeMenu } from '@/components/leaderboard/StandingsScopeMenu'
@@ -1109,12 +1117,6 @@ function LeaderboardArena() {
    spans — previously the heartbeat re-rendered the entire arena (podium,
    all rows, stat bar) every single second. */
 
-const STAT_LABEL_CLS =
-  'flex items-center justify-center gap-1 whitespace-nowrap text-[10px] leading-tight tracking-[0.06em] text-zinc-300 sm:gap-1.5 sm:text-[11px] sm:tracking-[0.14em] md:tracking-[0.05em] lg:tracking-[0.16em]'
-
-const STAT_VALUE_CLS =
-  'mt-3 max-w-full text-[clamp(16px,4.6vw,20px)] leading-none tabular-nums [font-family:var(--font-pixel)] lg:text-[22px] xl:text-[24px]'
-
 function CountdownSegment({ value, suffix }: { value: number; suffix: string }) {
   return (
     <span className="inline-flex items-baseline">
@@ -1173,7 +1175,7 @@ function SeasonCountdown({ state }: { state: SeasonState | null }) {
   return (
     <>
       <div className={STAT_LABEL_CLS}>
-        <IconHourglass size={13} className="shrink-0 text-zinc-400" />
+        <IconHourglass size={STAT_ICON_SIZE} className="shrink-0 text-zinc-400" />
         {label}
       </div>
       {!state || !target ? (
@@ -1275,15 +1277,12 @@ function StatBar({
     return 'border-t border-l border-[rgb(var(--lb-panel-edge)/0.08)] md:border-t-0'
   }
 
-  const cellCls =
-    'flex min-w-0 flex-col items-center overflow-hidden px-2.5 py-4 text-center sm:px-3.5 sm:py-5'
-
   return (
-    <div className="lb-panel grid grid-cols-2 overflow-hidden md:grid-cols-4 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,0.88fr)_minmax(0,0.98fr)_minmax(0,1.26fr)]">
+    <div className={`lb-panel ${STAT_BAR_GRID_CLS}`}>
       {/* players */}
-      <div className={`${cellCls} ${divCls(0)}`}>
+      <div className={`${STAT_CELL_CLS} ${divCls(0)}`}>
         <div className={STAT_LABEL_CLS}>
-          <IconUsers size={13} className="shrink-0 text-zinc-400" />
+          <IconUsers size={STAT_ICON_SIZE} className="shrink-0 text-zinc-400" />
           PLAYERS
         </div>
         <div className={`${STAT_VALUE_CLS} text-zinc-50`}>
@@ -1292,9 +1291,9 @@ function StatBar({
       </div>
 
       {/* online */}
-      <div className={`${cellCls} ${divCls(1)}`}>
+      <div className={`${STAT_CELL_CLS} ${divCls(1)}`}>
         <div className={STAT_LABEL_CLS}>
-          <IconPulse size={13} className="shrink-0 text-zinc-400" />
+          <IconPulse size={STAT_ICON_SIZE} className="shrink-0 text-zinc-400" />
           PLAYING NOW
         </div>
         <div className={`${STAT_VALUE_CLS} flex items-center justify-center gap-2.5 text-zinc-50`}>
@@ -1304,9 +1303,9 @@ function StatBar({
       </div>
 
       {/* top score — gold, with the holder's callsign */}
-      <div className={`${cellCls} ${divCls(2)}`}>
+      <div className={`${STAT_CELL_CLS} ${divCls(2)}`}>
         <div className={STAT_LABEL_CLS}>
-          <IconTrophy size={13} className="shrink-0 text-[rgb(var(--lb-gold)/0.85)]" />
+          <IconTrophy size={STAT_ICON_SIZE} className="shrink-0 text-[rgb(var(--lb-gold)/0.85)]" />
           TOP SCORE
         </div>
         <div
@@ -1319,14 +1318,14 @@ function StatBar({
           <AnimatedCounter value={topScore} duration={1100} formatter={(v) => formatCompact(Math.round(v))} />
         </div>
         {leaderName && (
-          <div className="mt-2 max-w-full truncate text-[11px] leading-tight tracking-[0.06em] text-zinc-400">
+          <div className={`${STAT_HINT_CLS} truncate`}>
             held by <span className="text-zinc-200">@{leaderName}</span>
           </div>
         )}
       </div>
 
       {/* season countdown — self-ticking */}
-      <div className={`${cellCls} ${divCls(3)}`}>
+      <div className={`${STAT_CELL_CLS} ${divCls(3)}`}>
         <SeasonCountdown state={season} />
       </div>
     </div>

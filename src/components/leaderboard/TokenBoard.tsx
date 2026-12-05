@@ -44,6 +44,10 @@ import { CrtBurn, type BurnFeed, type BurnSelection } from '@/components/leaderb
 import { cursorProfileUrl } from '@/components/leaderboard/crtFeeds'
 import { CursorBoard } from '@/components/leaderboard/CursorBoard'
 import { leaderboardScrollTo } from '@/components/leaderboard/LeaderboardScrollRuntime'
+import {
+  STAT_BAR_GRID_CLS,
+  STAT_ICON_SIZE
+} from '@/components/leaderboard/statBarClasses'
 import { TokenPlayerCard } from '@/components/leaderboard/TokenPlayerCard'
 import {
   IconCrownSolid,
@@ -544,8 +548,12 @@ function CliTokenBoard({
       {/* .bb on the root so the stat strip and the toolbar resolve the same
           tokens as the slab — one register for all three bands. */}
       <div ref={rootRef} className="bb space-y-4">
-        <section className="bb-slab bb-stats">
-          <BurnStat icon={<IconUsers size={11} className="bb-ink-2" />} label="PLAYERS" hint="opted in">
+        <section className={`bb-slab bb-stats ${STAT_BAR_GRID_CLS}`}>
+          <BurnStat
+            icon={<IconUsers size={STAT_ICON_SIZE} className="shrink-0 bb-ink-2" />}
+            label="PLAYERS"
+            hint="opted in"
+          >
             <AnimatedCounter
               value={totals?.pilots ?? 0}
               duration={1000}
@@ -554,7 +562,7 @@ function CliTokenBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconFlame size={11} className="bb-ember" />}
+            icon={<IconFlame size={STAT_ICON_SIZE} className="shrink-0 bb-ember" />}
             label="TOKENS TORCHED"
             hint={windowMeta?.label.toLowerCase()}
           >
@@ -562,7 +570,7 @@ function CliTokenBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconTrophy size={11} className="bb-ember" />}
+            icon={<IconTrophy size={STAT_ICON_SIZE} className="shrink-0 bb-ember" />}
             label="EST. BURN"
             hint="not a billing receipt"
           >
@@ -570,9 +578,10 @@ function CliTokenBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconCrownSolid size={11} className="text-[rgb(var(--lb-gold))]" />}
+            icon={<IconCrownSolid size={STAT_ICON_SIZE} className="shrink-0 text-[rgb(var(--lb-gold))]" />}
             label="TOP BURNER"
             hint={leader ? formatUsd(leader.burnUsd) : undefined}
+            valueTitle={leader ? `@${leader.username.toUpperCase()}` : undefined}
             valueStyle={
               leader
                 ? {
