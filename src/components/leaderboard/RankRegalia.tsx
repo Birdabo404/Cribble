@@ -15,7 +15,13 @@ import { Avatar } from './Avatar'
 import { IconCrownSolid, IconLaurel, IconSpark } from './icons'
 import { medalA, medalFor, medalGlow, type LeaderRow } from './types'
 
-export function RankAvatar({ user }: { user: LeaderRow }) {
+export function RankAvatar({
+  user,
+  size = 'default'
+}: {
+  user: LeaderRow
+  size?: 'default' | 'podium'
+}) {
   const medal = medalFor(user.rank)
   const round = user.tier === 'TEAM' ? 'rounded-md' : 'rounded-full'
   const char = user.username[0]?.toUpperCase() ?? '?'
@@ -33,6 +39,9 @@ export function RankAvatar({ user }: { user: LeaderRow }) {
   }
 
   const champion = user.rank === 1
+  const podium = size === 'podium'
+  const boxCls = podium ? 'h-11 w-11 md:h-[58px] md:w-[58px]' : 'h-9 w-9'
+  const fallbackTextCls = podium ? 'text-xs md:text-base' : 'text-[11px]'
   // The 2px ring sits one radius step out so TEAM rounded-square rings
   // stay concentric with the rounded-md avatar (podium's xl-over-lg step).
   const ringRound = user.tier === 'TEAM' ? 'rounded-lg' : 'rounded-full'
@@ -41,7 +50,7 @@ export function RankAvatar({ user }: { user: LeaderRow }) {
     : `conic-gradient(from 210deg, ${medalA(medal.rgb, 0.85)}, ${medalA(medal.rgb, 0.22)}, ${medalA(medal.rgb, 0.85)})`
 
   return (
-    <span className="relative h-9 w-9 shrink-0">
+    <span className={`relative ${boxCls} shrink-0`}>
       {champion && (
         <span
           aria-hidden
@@ -62,7 +71,7 @@ export function RankAvatar({ user }: { user: LeaderRow }) {
           2px metal band. Same trick as the podium, no inner keyline. */}
       <span
         aria-hidden
-        className={`absolute -inset-[2px] overflow-hidden ${ringRound}`}
+        className={`absolute ${podium ? '-inset-[2px] md:-inset-[3px]' : '-inset-[2px]'} overflow-hidden ${ringRound}`}
         style={{ boxShadow: `0 0 10px ${medalGlow(medal.rgb, champion ? 0.4 : 0.25)}` }}
       >
         <span
@@ -82,44 +91,53 @@ export function RankAvatar({ user }: { user: LeaderRow }) {
         src={user.profile_image}
         char={char}
         handle={user.username}
-        imgClassName={`absolute inset-0 h-9 w-9 ${round} object-cover`}
-        fallbackClassName={`absolute inset-0 flex h-9 w-9 items-center justify-center ${round} bg-zinc-900 font-display text-[11px] text-zinc-400`}
+        imgClassName={`absolute inset-0 h-full w-full ${round} object-cover`}
+        fallbackClassName={`absolute inset-0 flex h-full w-full items-center justify-center ${round} bg-zinc-900 font-display ${fallbackTextCls} text-zinc-400`}
       />
       {champion ? (
         <>
-          {/* crown floats in the row's 16px top padding; the tilt lives in
+          {/* crown floats in the row's top padding; the tilt lives in
               the keyframes so the bob can rock around it */}
           <span
             aria-hidden
-            className="rk-crown absolute -left-[7px] -top-[9px]"
+            className={`rk-crown absolute ${podium ? '-left-[8px] -top-[11px] md:-left-[10px] md:-top-[14px]' : '-left-[7px] -top-[9px]'}`}
             style={{
               color: medal.fg,
               filter: `drop-shadow(0 0 4px ${medalGlow(medal.rgb, 0.7)})`
             }}
           >
-            <IconCrownSolid size={14} className="block" />
+            <IconCrownSolid
+              size={podium ? 22 : 14}
+              className={podium ? 'block h-[17px] w-[17px] md:h-[22px] md:w-[22px]' : 'block'}
+            />
           </span>
           <span
             aria-hidden
-            className="rk-spark absolute -left-[6px] -top-[12px]"
+            className={`rk-spark absolute ${podium ? '-left-[7px] -top-[14px] md:-left-[9px] md:-top-[18px]' : '-left-[6px] -top-[12px]'}`}
             style={{
               color: medal.fg,
               filter: `drop-shadow(0 0 3px ${medalGlow(medal.rgb, 0.8)})`
             }}
           >
-            <IconSpark size={7} className="block" />
+            <IconSpark
+              size={podium ? 10 : 7}
+              className={podium ? 'block h-[8px] w-[8px] md:h-[10px] md:w-[10px]' : 'block'}
+            />
           </span>
         </>
       ) : (
         <span
           aria-hidden
-          className="rk-laurel absolute -bottom-[5px] left-1/2 -translate-x-1/2"
+          className={`rk-laurel absolute ${podium ? '-bottom-[6px] md:-bottom-[8px]' : '-bottom-[5px]'} left-1/2 -translate-x-1/2`}
           style={{
             color: medal.fg,
             filter: `drop-shadow(0 0 3px ${medalGlow(medal.rgb, 0.45)})`
           }}
         >
-          <IconLaurel size={44} className="block" />
+          <IconLaurel
+            size={podium ? 70 : 44}
+            className={podium ? 'block h-auto w-[54px] md:w-[70px]' : 'block'}
+          />
         </span>
       )}
       <style jsx global>{`

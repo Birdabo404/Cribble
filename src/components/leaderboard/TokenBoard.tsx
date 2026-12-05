@@ -703,14 +703,14 @@ function CliTokenBoard({
            zones: index + identity, figures. */
         .bb-grid-cli {
           display: grid;
-          grid-template-columns: 40px minmax(0, 1fr) auto;
+          grid-template-columns: 48px minmax(0, 1fr) auto;
           column-gap: 10px;
           align-items: center;
         }
         @media (min-width: 768px) {
           .bb-grid-cli {
-            grid-template-columns: 56px minmax(0, 1fr) minmax(0, 200px) 116px 140px;
-            column-gap: 24px;
+            grid-template-columns: 68px minmax(0, 1fr) minmax(0, 190px) 124px 176px;
+            column-gap: 20px;
           }
         }
         /* Phones: the pixel font runs 1em a glyph, so a 15px $307,175* is
@@ -753,9 +753,16 @@ function TokenRow({
       : 'Agent not reported'
   const exactTokens = `${formatExactInteger(row.totalTokens)} tokens`
   const char = (row.displayName || row.username).charAt(0).toUpperCase()
+  const isPodium = row.rank <= 3
+  const badgeSize = isPodium ? 16 : 14
 
   return (
-    <li ref={rowRef} className="bb-row" data-yours={isMe || undefined}>
+    <li
+      ref={rowRef}
+      className="bb-row"
+      data-yours={isMe || undefined}
+      data-podium={isPodium ? row.rank : undefined}
+    >
       {/* The whole row is the button, so the label carries the two figures
           a reader would otherwise lose behind it. */}
       <button
@@ -775,12 +782,12 @@ function TokenRow({
               <span className="bb-name">{row.displayName}</span>
               {isProTier(row.tier) && (
                 <BurnTip text="Verified · Cribble Premium" focusable>
-                  <VerifiedBadge size={14} />
+                  <VerifiedBadge size={badgeSize} />
                 </BurnTip>
               )}
               {row.team && (
                 <BurnTip text={`Team · ${row.team.name}`}>
-                  <TeamMiniLogo team={row.team} size={14} />
+                  <TeamMiniLogo team={row.team} size={badgeSize} />
                 </BurnTip>
               )}
               {isMe && <span className="bb-tag bb-tag-you">YOU</span>}
@@ -789,7 +796,7 @@ function TokenRow({
                 other row prints its persona; the crown leads rank 1. */}
             {title && medal ? (
               <span className="bb-persona bb-md-only" style={{ color: medal.fg }}>
-                {row.rank === 1 && <BurnCrown />}
+                {row.rank === 1 && <BurnCrown size={15} />}
                 <span className="bb-persona-label">{title}</span>
               </span>
             ) : (

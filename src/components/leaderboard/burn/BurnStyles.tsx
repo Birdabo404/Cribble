@@ -846,6 +846,97 @@ export function BurnStyles() {
         color: rgb(var(--bb-ink-2));
       }
 
+      /* ================= podium (ranks 1–3) ================= */
+      /* ~1.5x normal row height, larger avatar, index, name and hero
+         figure; ranks 4+ stay untouched. Static CSS only (no blur, no
+         extra shadows or loops). */
+      .bb-row[data-podium] .bb-rowbtn,
+      .bb-row[data-podium] .bb-skelrow {
+        min-height: 82px;
+      }
+      .bb-row[data-podium] .bb-rowbtn {
+        padding-top: 14px;
+        padding-bottom: 14px;
+      }
+      .bb-row[data-podium='1'] .bb-rowbtn {
+        background: linear-gradient(
+          90deg,
+          rgb(var(--lb-gold) / 0.085),
+          rgb(var(--lb-gold) / 0.02) 48%,
+          transparent 78%
+        );
+        box-shadow: inset 2px 0 0 rgb(var(--lb-gold) / 0.65);
+      }
+      .bb-row[data-podium='1'][data-yours] .bb-rowbtn {
+        box-shadow: none;
+      }
+      .bb-row[data-podium='1'] .bb-rowbtn:hover,
+      .bb-row[data-podium='1'] .bb-rowbtn:focus-visible,
+      .bb-row[data-podium='1'] .bb-rowbtn:has(.bb-rowlink:focus-visible) {
+        background: linear-gradient(
+          90deg,
+          rgb(var(--lb-gold) / 0.13),
+          rgb(var(--lb-gold) / 0.04) 48%,
+          var(--bb-band) 78%
+        );
+      }
+      .bb-row[data-podium] .bb-idx {
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .bb-row[data-podium] .bb-avatar {
+        --bb-av: 44px;
+      }
+      .bb-row[data-podium] .bb-player .bb-name {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .bb-row[data-podium] .bb-money {
+        font-size: 15px;
+      }
+      .bb-row[data-podium] .bb-tokens.bb-ember {
+        font-size: 16px;
+      }
+      @media (min-width: 768px) {
+        .bb-row[data-podium] .bb-rowbtn,
+        .bb-row[data-podium] .bb-skelrow {
+          min-height: 94px;
+        }
+        .bb-row[data-podium] .bb-rowbtn {
+          padding-top: 18px;
+          padding-bottom: 18px;
+        }
+        .bb-row[data-podium] .bb-player {
+          gap: 16px;
+        }
+        .bb-row[data-podium] .bb-idx {
+          font-size: 20px;
+        }
+        .bb-row[data-podium] .bb-avatar {
+          --bb-av: 56px;
+        }
+        .bb-row[data-podium] .bb-avatar-ring {
+          inset: -3px;
+          border-width: 2.5px;
+        }
+        .bb-row[data-podium] .bb-player .bb-name {
+          font-size: 18px;
+        }
+        .bb-row[data-podium] .bb-persona,
+        .bb-row[data-podium] .bb-title {
+          font-size: 11px;
+        }
+        .bb-row[data-podium] .bb-money {
+          font-size: 20px;
+        }
+        .bb-row[data-podium] .bb-tokens {
+          font-size: 16px;
+        }
+        .bb-row[data-podium] .bb-tokens.bb-ember {
+          font-size: 21px;
+        }
+      }
+
       /* ================= text buttons ================= */
       .bb-toggle {
         padding: 6px 0;

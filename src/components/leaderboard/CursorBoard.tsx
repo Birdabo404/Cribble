@@ -610,13 +610,13 @@ export function CursorBoard({
            right-aligned header edge lands on the numeral edge. */
         .bb-grid-cursor {
           display: grid;
-          grid-template-columns: 40px minmax(0, 1fr) auto;
-          column-gap: 12px;
+          grid-template-columns: 48px minmax(0, 1fr) auto;
+          column-gap: 10px;
           align-items: center;
         }
         @media (min-width: 768px) {
           .bb-grid-cursor {
-            grid-template-columns: 56px minmax(0, 1fr) minmax(0, 220px) 88px 80px 132px;
+            grid-template-columns: 68px minmax(0, 1fr) minmax(0, 210px) 88px 80px 148px;
             column-gap: 20px;
           }
         }
@@ -696,6 +696,8 @@ function CursorRow({
   const exactTokens = `${formatExactInteger(row.tokens)} tokens`
   const profileHref = `/u/${encodeURIComponent(row.username)}`
   const char = (row.displayName || row.cursorUsername).charAt(0).toUpperCase()
+  const isPodium = row.rank <= 3
+  const badgeSize = isPodium ? 16 : 14
 
   useGSAP(
     () => {
@@ -721,7 +723,12 @@ function CursorRow({
   }
 
   return (
-    <li ref={ref} className="bb-row" data-yours={isMe || undefined}>
+    <li
+      ref={ref}
+      className="bb-row"
+      data-yours={isMe || undefined}
+      data-podium={isPodium ? row.rank : undefined}
+    >
       <div className="bb-rowbtn bb-grid-cursor" onClick={openProfile}>
         <span className="bb-cell">
           <BurnIndex rank={row.rank} />
@@ -740,12 +747,12 @@ function CursorRow({
               </Link>
               {isProTier(row.tier) && (
                 <BurnTip text="Verified · Cribble Premium" focusable>
-                  <VerifiedBadge size={14} />
+                  <VerifiedBadge size={badgeSize} />
                 </BurnTip>
               )}
               {row.team && (
                 <BurnTip text={`Team · ${row.team.name}`}>
-                  <TeamMiniLogo team={row.team} size={14} />
+                  <TeamMiniLogo team={row.team} size={badgeSize} />
                 </BurnTip>
               )}
               {isMe && <span className="bb-tag bb-tag-you">YOU</span>}
@@ -753,7 +760,7 @@ function CursorRow({
             <span className="bb-sub lbc-subline">
               {title && medal && (
                 <span className="bb-title" style={{ color: medal.fg }}>
-                  {row.rank === 1 && <BurnCrown />}
+                  {row.rank === 1 && <BurnCrown size={15} />}
                   <span>{title}</span>
                 </span>
               )}

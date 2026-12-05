@@ -44,7 +44,7 @@ export function BurnSkeleton({ rows = 10, gridClassName, cells }: BurnSkeletonPr
   return (
     <ol ref={ref} className="bb-rows" aria-busy="true" aria-label="Loading standings">
       {Array.from({ length: rows }, (_, i) => (
-        <li key={i} className="bb-row">
+        <li key={i} className="bb-row" data-podium={i < 3 ? i + 1 : undefined}>
           <span className={`bb-skelrow ${gridClassName}`} aria-hidden>
             {cells.map((cell, j) => (
               <span
