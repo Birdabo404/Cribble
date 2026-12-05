@@ -719,4 +719,67 @@ describe('POST /api/agent/usage — strict validation', () => {
     expect(response.status).toBe(200)
     expect(state.usageRows).toHaveLength(1)
   })
+
+  it('keeps 8-4-4-4-12 UUID acceptance and rejects malformed clientIds with flattened details', async () => {
+    addKey()
+    const nonRfcUuid = '11111111-1111-1111-1111-111111111111'
+
+    const accepted = await POST(request(payload({ clientId: nonRfcUuid })))
+    const rejected = await POST(request(payload({ clientId: 'not-a-uuid' })))
+    const rejectedBody = await rejected.json()
+
+    expect(accepted.status).toBe(200)
+    expect(rejected.status).toBe(400)
+    expect(rejectedBody.details?.fieldErrors?.clientId).toEqual(expect.any(Array))
+  })
+
+  it('accepts offset ISO timestamps and rejects timezone-less timestamps', async () => {
+    addKey()
+
+    const withOffset = await POST(
+      request(payload({ generatedAt: '2026-08-22T08:00:00+08:00' }))
+    )
+    const withoutOffset = await POST(
+      request(payload({ generatedAt: '2026-08-22T00:00:00' }))
+    )
+
+    expect(withOffset.status).toBe(200)
+    expect(withoutOffset.status).toBe(400)
+  })
+
+  it('reports custom superRefine errors via flattened details for token overflow and duplicates', async () => {
+    addKey()
+
+    const overflow = payload()
+    const day = (overflow.daily as Array<Record<string, unknown>>)[0]
+    day.inputTokens = 600_000_000_000
+    day.outputTokens = 600_000_000_000
+    const overflowRes = await POST(request(overflow))
+    const overflowBody = await overflowRes.json()
+
+    const dupDaily = payload()
+    const baseDay = (dupDaily.daily as Array<Record<string, unknown>>)[0]
+    dupDaily.daily = [baseDay, { ...baseDay }]
+    const dupDailyRes = await POST(request(dupDaily))
+    const dupDailyBody = await dupDailyRes.json()
+
+    const dupEvents = eventPayload()
+    const baseEvent = (dupEvents.events as Array<Record<string, unknown>>)[0]
+    dupEvents.events = [baseEvent, { ...baseEvent }]
+    const dupEventsRes = await POST(request(dupEvents))
+    const dupEventsBody = await dupEventsRes.json()
+
+    expect(overflowRes.status).toBe(400)
+    expect(overflowBody.details?.fieldErrors?.daily).toEqual(
+      expect.arrayContaining(['Token total exceeds the per-record limit'])
+    )
+    expect(dupDailyRes.status).toBe(400)
+    expect(dupDailyBody.details?.fieldErrors?.daily).toEqual(
+      expect.arrayContaining(['Duplicate daily date'])
+    )
+    expect(dupEventsRes.status).toBe(400)
+    expect(dupEventsBody.details?.fieldErrors?.events).toEqual(
+      expect.arrayContaining(['Duplicate event id'])
+    )
+  })
 })

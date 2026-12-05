@@ -46,11 +46,11 @@ const extensionEventSchema = z.object({
   timestamp: z.number().int().nonnegative(),
   duration: z.number().int().nonnegative().optional(),
   score: z.number().int().optional(),
-  metadata: z.record(z.unknown()).optional()
+  metadata: z.record(z.string(), z.unknown()).optional()
 })
 
 const syncRequestSchema = z.object({
-  deviceUuid: z.string().uuid(),
+  deviceUuid: z.guid(),
   userId: z.number().int().positive().optional(),
   events: z.array(extensionEventSchema).max(200),
   batchId: z.string().min(1),
@@ -485,7 +485,7 @@ export async function POST(request: NextRequest) {
     // Basic runtime validation
     const parsed = syncRequestSchema.safeParse(await request.json())
     if (!parsed.success) {
-      return NextResponse.json({ success: false, error: 'Invalid payload', details: parsed.error.flatten() }, { status: 400 })
+      return NextResponse.json({ success: false, error: 'Invalid payload', details: z.flattenError(parsed.error) }, { status: 400 })
     }
     const { deviceUuid, userId: claimedUserId, events, timezone } = parsed.data
     const batchId = parsed.data.batchId

@@ -251,6 +251,25 @@ describe('POST /api/webhooks/dodo — envelope handling', () => {
     expect(paymentEventsInsertMock).not.toHaveBeenCalled()
   })
 
+  it('asks Dodo to retry when envelope data is not an object or metadata holds non-primitives', async () => {
+    const arrayData = await POST(
+      webhookRequest({ type: 'payment.succeeded', data: ['bad'] })
+    )
+    const nestedMeta = await POST(
+      webhookRequest({
+        ...subscriptionEvent(),
+        data: {
+          ...subscriptionEvent().data,
+          metadata: { userId: { nested: 9 } }
+        }
+      })
+    )
+
+    expect(arrayData.status).toBe(500)
+    expect(nestedMeta.status).toBe(500)
+    expect(paymentEventsInsertMock).not.toHaveBeenCalled()
+  })
+
   it('records and acks events outside the subscribed set (audit only)', async () => {
     const response = await POST(
       webhookRequest({ type: 'dispute.opened', data: { dispute_id: 'dsp_1' } })

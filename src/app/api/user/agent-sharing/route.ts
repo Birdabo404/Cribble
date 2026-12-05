@@ -87,7 +87,7 @@ export async function PUT(request: NextRequest) {
     const parsed = updateSchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: 'Invalid payload', details: parsed.error.flatten() },
+        { success: false, error: 'Invalid payload', details: z.flattenError(parsed.error) },
         { status: 400 }
       )
     }

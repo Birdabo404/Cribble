@@ -620,3 +620,74 @@ describe('POST /api/extension/sync — deferred referral grant', () => {
     await vi.waitFor(() => expect(refreshLeaderboardSnapshot).toHaveBeenCalledTimes(1))
   })
 })
+
+describe('POST /api/extension/sync — payload schema validation', () => {
+  it('accepts object event metadata and 8-4-4-4-12 hex deviceUuids', async () => {
+    const nonRfcUuid = '11111111-1111-1111-1111-111111111111'
+    state.deviceUuid = nonRfcUuid
+    state.device = {
+      user_id: NEW_USER,
+      is_active: true,
+      sync_token_hash: hashDeviceSyncToken('new-account-token')
+    }
+
+    const response = await POST(
+      new NextRequest('https://cribble.dev/api/extension/sync', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [DEVICE_TOKEN_HEADER]: 'new-account-token'
+        },
+        body: JSON.stringify({
+          deviceUuid: nonRfcUuid,
+          userId: NEW_USER,
+          events: [
+            {
+              type: 'visit',
+              domain: 'chatgpt.com',
+              timestamp: Date.now() - 60_000,
+              metadata: { source: 'tab', count: 1 }
+            }
+          ],
+          batchId: 'batch-1'
+        })
+      })
+    )
+
+    expect(response.status).toBe(200)
+  })
+
+  it('rejects malformed deviceUuid and non-object event metadata with flattened details', async () => {
+    const badUuid = await POST(
+      new NextRequest('https://cribble.dev/api/extension/sync', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          deviceUuid: 'not-a-uuid',
+          events: [],
+          batchId: 'batch-1'
+        })
+      })
+    )
+    const badUuidBody = await badUuid.json()
+
+    const badMetadata = await POST(
+      makeSyncRequest({
+        events: [
+          {
+            type: 'visit',
+            domain: 'chatgpt.com',
+            timestamp: Date.now() - 60_000,
+            metadata: ['not-a-record']
+          }
+        ]
+      })
+    )
+    const badMetadataBody = await badMetadata.json()
+
+    expect(badUuid.status).toBe(400)
+    expect(badUuidBody.details?.fieldErrors?.deviceUuid).toEqual(expect.any(Array))
+    expect(badMetadata.status).toBe(400)
+    expect(badMetadataBody.details?.fieldErrors?.events).toEqual(expect.any(Array))
+  })
+})
