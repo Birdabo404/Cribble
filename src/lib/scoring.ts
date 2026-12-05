@@ -2,12 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getEventsIdentityColumn } from './eventsIdentity'
 import { fetchAllEventPages } from './eventsFetch'
 import { fetchActiveSeasonWindow, type SeasonWindowMs } from './seasonServer'
-import {
-  buildRollupWriteColumns,
-  computeUserStatsRollup,
-  fetchTokenActivityDays,
-  mergeTokenActivity
-} from './userStats'
+import { buildRollupWriteColumns, computeUserStatsRollup } from './userStats'
 import type { RankedTool } from './topTools'
 
 // ============================================================================
@@ -482,35 +477,29 @@ async function recalculateUserScoreFallback(supabase: SupabaseClient, userId: nu
   // Stats rollup (migration 036) rides the same upsert: this path already
   // holds the full event list, so refreshing top_tools / active_days /
   // longest_streak / total_active_ms here is what lets every read path
-  // skip events_raw entirely. activity_days also folds in CLI token days
-  // so the profile grid lights up on either signal. A failed token read
-  // leaves the extension days as they are; focus time stays extension
-  // milliseconds. The PGRST204 retry below still writes scores alone
-  // when the rollup columns are missing.
-  const rollup = computeUserStatsRollup(events, now)
-  const tokenDays = await fetchTokenActivityDays(supabase, userId, now)
-  if (tokenDays !== null) {
-    rollup.activityDays = mergeTokenActivity(rollup.activityDays, tokenDays, now)
-  }
-  const rollupColumns = buildRollupWriteColumns(rollup, nowIso)
+  // skip events_raw entirely.
+  const rollupColumns = buildRollupWriteColumns(
+    computeUserStatsRollup(events),
+    nowIso
+  )
 
   let { error: upsertError } = await supabase
     .from('user_scores')
     .upsert({ ...payload, ...rollupColumns }, { onConflict: 'user_id' })
 
   // PGRST204 = a payload column is missing from the schema cache. If the
-  // rollup columns are what's missing (migration 036 or 069 not applied
-  // on this database), the score write itself must still land — retry
-  // without them rather than letting scores go permanently stale.
+  // rollup columns are what's missing (migration 036 not applied on this
+  // database), the score write itself must still land — retry without
+  // them rather than letting scores go permanently stale.
   if (
     upsertError &&
     upsertError.code === 'PGRST204' &&
-    /top_tools|active_days|longest_streak|total_active_ms|stats_updated_at|activity_days/.test(
+    /top_tools|active_days|longest_streak|total_active_ms|stats_updated_at/.test(
       upsertError.message || ''
     )
   ) {
     console.warn(
-      '[Scoring] Stats rollup columns missing (apply migrations/036_user_stats_rollup.sql and migrations/069_activity_days.sql); writing scores only.'
+      '[Scoring] Stats rollup columns missing (apply migrations/036_user_stats_rollup.sql); writing scores only.'
     )
     ;({ error: upsertError } = await supabase
       .from('user_scores')
