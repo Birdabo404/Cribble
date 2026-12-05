@@ -69,7 +69,6 @@ import { PlayerCard, type ChaseInfo } from '@/components/leaderboard/PlayerCard'
 import { RankAvatar } from '@/components/leaderboard/RankRegalia'
 import { TeamBoard } from '@/components/leaderboard/TeamBoard'
 import { TokenBoard, type BurnSource } from '@/components/leaderboard/TokenBoard'
-import { VisitorTicker } from '@/components/leaderboard/VisitorTicker'
 import { useSettingsModal } from '@/components/settings/SettingsModalContext'
 import { medalA, medalFor, medalGlow, type LeaderRow } from '@/components/leaderboard/types'
 import { TeamMiniLogo } from '@/components/premium/TeamMiniLogo'
@@ -463,7 +462,7 @@ function LeaderboardArena() {
         {/* ---------- title lockup ---------- */}
         {/* The lockup's entrance is a one-shot GSAP timeline inside
             HeroTitle (rules draw, letters slam) instead of the CSS
-            lb4-reveal — the ticker below keeps the CSS cascade. */}
+            lb4-reveal. */}
         <header className="relative mt-3 flex flex-col items-center">
           <HeroTitle
             eyebrow={
@@ -476,12 +475,9 @@ function LeaderboardArena() {
                     : 'GLOBAL'
             }
           />
-          <div className="lb4-reveal" style={{ ['--rv' as string]: '60ms' }}>
-            <VisitorTicker />
-          </div>
         </header>
 
-        <main className="mt-8 space-y-5">
+        <main className="mt-7 space-y-5 sm:mt-8">
           {/* ---------- CRT attract mode ---------- */}
           {isStandings && (
             <section className="lb4-reveal" style={{ ['--rv' as string]: '90ms' }}>
