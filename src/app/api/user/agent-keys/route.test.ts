@@ -338,10 +338,16 @@ describe('POST /api/user/agent-keys', () => {
     const unknownField = await POST(
       request('POST', { label: 'Studio Mac', extra: 'not allowed' })
     )
+    const unknownFieldBody = await unknownField.json()
     const emptyLabel = await POST(request('POST', { label: '\u0000\n\t' }))
+    const emptyLabelBody = await emptyLabel.json()
 
     expect(unknownField.status).toBe(400)
+    expect(unknownFieldBody.details?.formErrors?.length).toBeGreaterThan(0)
     expect(emptyLabel.status).toBe(400)
+    expect(emptyLabelBody.details?.fieldErrors?.label).toEqual([
+      'Label must be 1-40 characters'
+    ])
     expect(state.insertedValues).toHaveLength(0)
   })
 })

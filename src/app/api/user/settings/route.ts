@@ -96,7 +96,7 @@ export async function PATCH(request: NextRequest) {
     const parsed = settingsPatchSchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: 'Invalid payload', details: parsed.error.flatten() },
+        { success: false, error: 'Invalid payload', details: z.flattenError(parsed.error) },
         { status: 400 }
       )
     }

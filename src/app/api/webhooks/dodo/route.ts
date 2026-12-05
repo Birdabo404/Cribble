@@ -79,7 +79,7 @@ const SUBSCRIBED_EVENT_TYPES = new Set([
 ])
 
 const metadataSchema = z
-  .record(z.union([z.string(), z.number(), z.boolean()]))
+  .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
   .nullable()
   .optional()
 
@@ -90,7 +90,7 @@ const customerSchema = z
 
 const envelopeSchema = z.object({
   type: z.string(),
-  data: z.record(z.unknown())
+  data: z.record(z.string(), z.unknown())
 })
 
 const subscriptionSchema = z.object({

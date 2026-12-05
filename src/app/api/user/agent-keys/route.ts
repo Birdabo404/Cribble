@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
     const parsed = createKeySchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: 'Invalid payload', details: parsed.error.flatten() },
+        { success: false, error: 'Invalid payload', details: z.flattenError(parsed.error) },
         { status: 400 }
       )
     }
@@ -222,7 +222,7 @@ export async function DELETE(request: NextRequest) {
     const parsed = revokeKeySchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: 'Invalid payload', details: parsed.error.flatten() },
+        { success: false, error: 'Invalid payload', details: z.flattenError(parsed.error) },
         { status: 400 }
       )
     }

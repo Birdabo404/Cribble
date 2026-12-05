@@ -67,13 +67,11 @@ const dailyDateSchema = z
 const usageNameSchema = z.string().trim().min(1).max(128)
 const tokenCountSchema = z
   .number()
-  .finite()
   .int()
   .nonnegative()
   .max(MAX_TOKENS_PER_RECORD)
 const costUsdSchema = z
   .number()
-  .finite()
   .nonnegative()
   .max(MAX_COST_USD_PER_RECORD)
   .refine(hasAtMostSixDecimals, { message: 'Cost must have at most six decimal places' })
@@ -107,7 +105,7 @@ function validateTokenTotal(
     row.inputTokens + row.outputTokens + row.cacheCreationTokens + row.cacheReadTokens
   if (!Number.isSafeInteger(total) || total > MAX_TOKENS_PER_RECORD) {
     context.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: 'Token total exceeds the per-record limit',
       path: ['totalTokens']
     })
@@ -127,7 +125,7 @@ const dailyUsageSchema = z
 const eventUsageSchema = z
   .object({
     eventId: z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9._:/-]+$/),
-    occurredAt: z.string().datetime({ offset: true }),
+    occurredAt: z.iso.datetime({ offset: true }),
     agent: usageNameSchema,
     model: usageNameSchema,
     ...tokenFields
@@ -151,7 +149,7 @@ const dailyRowsSchema = z
     rows.forEach((row, index) => {
       if (seen.has(row.date)) {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'Duplicate daily date',
           path: [index, 'date']
         })
@@ -169,7 +167,7 @@ const eventRowsSchema = z
     rows.forEach((row, index) => {
       if (seen.has(row.eventId)) {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'Duplicate event id',
           path: [index, 'eventId']
         })
@@ -182,8 +180,8 @@ const ingestSchema = z.discriminatedUnion('schemaVersion', [
   z
     .object({
       schemaVersion: z.literal(1),
-      generatedAt: z.string().datetime({ offset: true }),
-      clientId: z.string().uuid(),
+      generatedAt: z.iso.datetime({ offset: true }),
+      clientId: z.guid(),
       machineName: machineNameSchema.optional(),
       timezone: timezoneSchema.optional(),
       provenance: provenanceSchema,
@@ -193,8 +191,8 @@ const ingestSchema = z.discriminatedUnion('schemaVersion', [
   z
     .object({
       schemaVersion: z.literal(2),
-      generatedAt: z.string().datetime({ offset: true }),
-      clientId: z.string().uuid(),
+      generatedAt: z.iso.datetime({ offset: true }),
+      clientId: z.guid(),
       machineName: machineNameSchema,
       timezone: timezoneSchema,
       provenance: provenanceSchema,
@@ -344,7 +342,7 @@ export async function POST(request: NextRequest) {
     const parsed = ingestSchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: 'Invalid payload', details: parsed.error.flatten() },
+        { success: false, error: 'Invalid payload', details: z.flattenError(parsed.error) },
         { status: 400 }
       )
     }
