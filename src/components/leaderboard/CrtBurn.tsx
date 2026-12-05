@@ -37,7 +37,7 @@ const CHROME: Record<BurnSource, CrtChrome> = {
     aria: 'Burn mode — top burners showcase'
   },
   cursor: {
-    brand: 'CRIBBLE//BURN·CURSOR',
+    brand: 'CRIBBLE//BURN·GROK BUILD',
     model: 'MODEL CRT·1984 // BURN MODE',
     scanning: 'SCANNING FOR BURNERS',
     aria: 'Burn mode — top burners showcase'

@@ -94,19 +94,9 @@ export function BurnStyles() {
       }
 
       /* ================= stat strip ================= */
-      .bb-stats {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        overflow: hidden;
-      }
-      .bb-stat {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        min-width: 0;
-        padding: 16px;
-        text-align: center;
-      }
+      /* Sizing, column weights, and typography come from statBarClasses.ts
+         so TOKENS stays locked to GLOBAL's stat bar; this block only
+         paints the ember hairlines between cells. */
       .bb-stat:nth-child(2) {
         border-left: 1px solid var(--bb-hair);
       }
@@ -117,46 +107,12 @@ export function BurnStyles() {
         border-left: 1px solid var(--bb-hair);
       }
       @media (min-width: 768px) {
-        .bb-stats {
-          grid-template-columns: repeat(4, 1fr);
-        }
         .bb-stat:nth-child(n + 3) {
           border-top: 0;
         }
         .bb-stat:nth-child(3) {
           border-left: 1px solid var(--bb-hair);
         }
-      }
-      .bb-stat-label {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        font-size: 10px;
-        letter-spacing: 0.2em;
-        text-transform: uppercase;
-        color: rgb(var(--bb-ink-2));
-      }
-      .bb-stat-value {
-        max-width: 100%;
-        margin-top: 10px;
-        overflow: hidden;
-        font-family: var(--bb-pixel);
-        font-size: clamp(11px, 2.6vw, 16px);
-        line-height: 1.2;
-        color: rgb(var(--bb-ink));
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .bb-stat-hint {
-        max-width: 100%;
-        margin-top: 6px;
-        font-size: 10px;
-        line-height: 1.6;
-        letter-spacing: 0.16em;
-        color: rgb(var(--bb-ink-2));
-        text-wrap: balance;
       }
 
       /* ================= toolbar ================= */
@@ -844,6 +800,97 @@ export function BurnStyles() {
         font-size: calc(var(--bb-av) * 0.31);
         font-weight: 600;
         color: rgb(var(--bb-ink-2));
+      }
+
+      /* ================= podium (ranks 1–3) ================= */
+      /* ~1.5x normal row height, larger avatar, index, name and hero
+         figure; ranks 4+ stay untouched. Static CSS only (no blur, no
+         extra shadows or loops). */
+      .bb-row[data-podium] .bb-rowbtn,
+      .bb-row[data-podium] .bb-skelrow {
+        min-height: 82px;
+      }
+      .bb-row[data-podium] .bb-rowbtn {
+        padding-top: 14px;
+        padding-bottom: 14px;
+      }
+      .bb-row[data-podium='1'] .bb-rowbtn {
+        background: linear-gradient(
+          90deg,
+          rgb(var(--lb-gold) / 0.085),
+          rgb(var(--lb-gold) / 0.02) 48%,
+          transparent 78%
+        );
+        box-shadow: inset 2px 0 0 rgb(var(--lb-gold) / 0.65);
+      }
+      .bb-row[data-podium='1'][data-yours] .bb-rowbtn {
+        box-shadow: none;
+      }
+      .bb-row[data-podium='1'] .bb-rowbtn:hover,
+      .bb-row[data-podium='1'] .bb-rowbtn:focus-visible,
+      .bb-row[data-podium='1'] .bb-rowbtn:has(.bb-rowlink:focus-visible) {
+        background: linear-gradient(
+          90deg,
+          rgb(var(--lb-gold) / 0.13),
+          rgb(var(--lb-gold) / 0.04) 48%,
+          var(--bb-band) 78%
+        );
+      }
+      .bb-row[data-podium] .bb-idx {
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .bb-row[data-podium] .bb-avatar {
+        --bb-av: 44px;
+      }
+      .bb-row[data-podium] .bb-player .bb-name {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .bb-row[data-podium] .bb-money {
+        font-size: 15px;
+      }
+      .bb-row[data-podium] .bb-tokens.bb-ember {
+        font-size: 16px;
+      }
+      @media (min-width: 768px) {
+        .bb-row[data-podium] .bb-rowbtn,
+        .bb-row[data-podium] .bb-skelrow {
+          min-height: 94px;
+        }
+        .bb-row[data-podium] .bb-rowbtn {
+          padding-top: 18px;
+          padding-bottom: 18px;
+        }
+        .bb-row[data-podium] .bb-player {
+          gap: 16px;
+        }
+        .bb-row[data-podium] .bb-idx {
+          font-size: 20px;
+        }
+        .bb-row[data-podium] .bb-avatar {
+          --bb-av: 56px;
+        }
+        .bb-row[data-podium] .bb-avatar-ring {
+          inset: -3px;
+          border-width: 2.5px;
+        }
+        .bb-row[data-podium] .bb-player .bb-name {
+          font-size: 18px;
+        }
+        .bb-row[data-podium] .bb-persona,
+        .bb-row[data-podium] .bb-title {
+          font-size: 11px;
+        }
+        .bb-row[data-podium] .bb-money {
+          font-size: 20px;
+        }
+        .bb-row[data-podium] .bb-tokens {
+          font-size: 16px;
+        }
+        .bb-row[data-podium] .bb-tokens.bb-ember {
+          font-size: 21px;
+        }
       }
 
       /* ================= text buttons ================= */

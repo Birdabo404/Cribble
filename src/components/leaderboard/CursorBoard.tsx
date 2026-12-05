@@ -49,6 +49,10 @@ import type { BoardFeedReport } from '@/components/leaderboard/burnSource'
 import { cursorProfileUrl } from '@/components/leaderboard/crtFeeds'
 import { CursorOptInModal } from '@/components/leaderboard/CursorOptInModal'
 import {
+  STAT_BAR_GRID_CLS,
+  STAT_ICON_SIZE
+} from '@/components/leaderboard/statBarClasses'
+import {
   IconBolt,
   IconCrownSolid,
   IconFlame,
@@ -111,7 +115,7 @@ const COLUMNS: readonly BurnColumn[] = [
 ]
 
 const FOOTNOTE =
-  'RANKED BY CURSOR.COM PROFILE TOKENS · OPT-IN · SCRAPED FROM PUBLIC PROFILES · NO CLI NEEDED'
+  'RANKED BY GROK BUILD PROFILE TOKENS · OPT-IN · SCRAPED FROM PUBLIC PROFILES · NO CLI NEEDED'
 
 // The settings agent registers a 'cursor-profile' section; until that id
 // lands in SETTINGS_SECTION_IDS the CTA falls back to the account tab.
@@ -121,7 +125,7 @@ function cursorProfileSection(): SettingsSectionId {
   return isSettingsSectionId(CURSOR_PROFILE_SECTION) ? CURSOR_PROFILE_SECTION : 'account'
 }
 
-const LINK_CTA = 'LINK YOUR CURSOR.COM PROFILE — NO CLI NEEDED'
+const LINK_CTA = 'LINK YOUR GROK BUILD PROFILE — NO CLI NEEDED'
 
 /** Where the signed-in viewer stands with the CURSOR board: resolved
  *  from /api/user/me plus /api/user/cursor-profile. Drives which opt-in
@@ -414,9 +418,9 @@ export function CursorBoard({
       {/* .bb on the root so the stat strip and the toolbar resolve the same
           tokens as the slab — one register for all three bands. */}
       <div ref={rootRef} className="bb space-y-4">
-        <section className="bb-slab bb-stats">
+        <section className={`bb-slab bb-stats ${STAT_BAR_GRID_CLS}`}>
           <BurnStat
-            icon={<IconUsers size={11} className="bb-ink-2" />}
+            icon={<IconUsers size={STAT_ICON_SIZE} className="shrink-0 bb-ink-2" />}
             label="PLAYERS"
             hint="linked profiles"
           >
@@ -428,7 +432,7 @@ export function CursorBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconFlame size={11} className="bb-ember" />}
+            icon={<IconFlame size={STAT_ICON_SIZE} className="shrink-0 bb-ember" />}
             label="TOKENS TORCHED"
             hint={windowMeta?.label.toLowerCase()}
           >
@@ -436,7 +440,7 @@ export function CursorBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconBolt size={11} className="bb-ember" />}
+            icon={<IconBolt size={STAT_ICON_SIZE} className="shrink-0 bb-ember" />}
             label="AGENTS RUN"
             hint={
               totals
@@ -452,9 +456,10 @@ export function CursorBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconCrownSolid size={11} className="text-[rgb(var(--lb-gold))]" />}
+            icon={<IconCrownSolid size={STAT_ICON_SIZE} className="shrink-0 text-[rgb(var(--lb-gold))]" />}
             label="TOP BURNER"
             hint={leader ? `${formatCompactTokenCount(leader.tokens)} tokens` : undefined}
+            valueTitle={leader ? `@${leader.cursorUsername.toUpperCase()}` : undefined}
             valueStyle={
               leader
                 ? {
@@ -486,7 +491,7 @@ export function CursorBoard({
                 setFailed(false)
                 onWindowChange(next)
               }}
-              ariaLabel="Cursor leaderboard period"
+              ariaLabel="Grok Build leaderboard period"
             />
 
             <div className="bb-seg">
@@ -495,7 +500,7 @@ export function CursorBoard({
                 className="bb-segbtn"
                 onClick={() => void refresh()}
                 disabled={refreshing}
-                aria-label="Refresh cursor leaderboard"
+                aria-label="Refresh Grok Build leaderboard"
               >
                 <IconRefresh size={11} className={refreshing ? 'animate-spin' : ''} />
                 {refreshing ? 'SYNCING' : 'REFRESH'}
@@ -523,10 +528,10 @@ export function CursorBoard({
             columns={COLUMNS}
             gridClassName="bb-grid-cursor"
             state={state}
-            ariaLabel="Cursor burn board"
+            ariaLabel="Grok Build burn board"
             errorNode={
               <p className="bb-line bb-error" role="alert">
-                The Cursor board failed to load.
+                The Grok Build board failed to load.
                 <button type="button" className="bb-toggle" onClick={retry}>
                   [ RETRY ]
                 </button>
@@ -535,14 +540,14 @@ export function CursorBoard({
             emptyNode={
               schemaReady ? (
                 <BurnEmpty
-                  title="NO CURSOR PROFILES ON THE BOARD YET"
-                  body="Set your cursor.com profile to public, claim your handle, and your burn shows up instantly. Works from any machine — no CLI needed."
+                  title="NO GROK BUILD PROFILES ON THE BOARD YET"
+                  body="Set your cursor.com profile to public, claim your handle, and your Grok Build burn shows up instantly. Works from any machine — no CLI needed."
                   action={viewer === 'linked' ? undefined : { label: LINK_CTA, onClick: openOptIn }}
                 />
               ) : (
                 <BurnEmpty
                   title="BOARD WARMING UP"
-                  body="The page is ready, but the cursor profile migration has not been installed yet."
+                  body="The page is ready, but the Grok Build profile migration has not been installed yet."
                 />
               )
             }
@@ -610,13 +615,13 @@ export function CursorBoard({
            right-aligned header edge lands on the numeral edge. */
         .bb-grid-cursor {
           display: grid;
-          grid-template-columns: 40px minmax(0, 1fr) auto;
-          column-gap: 12px;
+          grid-template-columns: 48px minmax(0, 1fr) auto;
+          column-gap: 10px;
           align-items: center;
         }
         @media (min-width: 768px) {
           .bb-grid-cursor {
-            grid-template-columns: 56px minmax(0, 1fr) minmax(0, 220px) 88px 80px 132px;
+            grid-template-columns: 68px minmax(0, 1fr) minmax(0, 210px) 88px 80px 148px;
             column-gap: 20px;
           }
         }
@@ -696,6 +701,8 @@ function CursorRow({
   const exactTokens = `${formatExactInteger(row.tokens)} tokens`
   const profileHref = `/u/${encodeURIComponent(row.username)}`
   const char = (row.displayName || row.cursorUsername).charAt(0).toUpperCase()
+  const isPodium = row.rank <= 3
+  const badgeSize = isPodium ? 16 : 14
 
   useGSAP(
     () => {
@@ -721,7 +728,12 @@ function CursorRow({
   }
 
   return (
-    <li ref={ref} className="bb-row" data-yours={isMe || undefined}>
+    <li
+      ref={ref}
+      className="bb-row"
+      data-yours={isMe || undefined}
+      data-podium={isPodium ? row.rank : undefined}
+    >
       <div className="bb-rowbtn bb-grid-cursor" onClick={openProfile}>
         <span className="bb-cell">
           <BurnIndex rank={row.rank} />
@@ -740,12 +752,12 @@ function CursorRow({
               </Link>
               {isProTier(row.tier) && (
                 <BurnTip text="Verified · Cribble Premium" focusable>
-                  <VerifiedBadge size={14} />
+                  <VerifiedBadge size={badgeSize} />
                 </BurnTip>
               )}
               {row.team && (
                 <BurnTip text={`Team · ${row.team.name}`}>
-                  <TeamMiniLogo team={row.team} size={14} />
+                  <TeamMiniLogo team={row.team} size={badgeSize} />
                 </BurnTip>
               )}
               {isMe && <span className="bb-tag bb-tag-you">YOU</span>}
@@ -753,7 +765,7 @@ function CursorRow({
             <span className="bb-sub lbc-subline">
               {title && medal && (
                 <span className="bb-title" style={{ color: medal.fg }}>
-                  {row.rank === 1 && <BurnCrown />}
+                  {row.rank === 1 && <BurnCrown size={15} />}
                   <span>{title}</span>
                 </span>
               )}

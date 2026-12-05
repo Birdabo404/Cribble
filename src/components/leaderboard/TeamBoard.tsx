@@ -478,7 +478,7 @@ export function TeamBoard() {
                 : 'RANKED BY THE COMBINED SEASON SCORE OF ACTIVE AFFILIATES'}
             </p>
             <p className="mt-1 text-center text-[9px] tracking-[0.22em] text-zinc-700">
-              BURN = CLI EST + CURSOR TOKENS × HOUSE RATE · NOT A COMPANY BILL
+              BURN = CLI EST + GROK BUILD TOKENS × HOUSE RATE · NOT A COMPANY BILL
             </p>
             <p className="mt-1 text-center text-[9px] tracking-[0.22em] text-zinc-700">
               SEASON HOUSE RATE: ${CURSOR_HOUSE_RATE_USD_PER_MTOK.toFixed(2)} / MTOK
@@ -674,7 +674,7 @@ function burnSourceTag(source: TeamBurnSource): string {
     case 'cli':
       return 'CLI'
     case 'cursor':
-      return 'CURSOR'
+      return 'GROK BUILD'
     default: {
       const exhaustive: never = source
       return exhaustive
@@ -1233,7 +1233,7 @@ function MemberRow({
               className="mt-1 block text-[9px] leading-none tabular-nums text-zinc-500"
               title={
                 member.burnSource === 'cursor'
-                  ? 'Verified Cursor tokens × the season house rate — not a bill'
+                  ? 'Verified Grok Build tokens × the season house rate — not a bill'
                   : 'Opt-in season burn estimate — not a bill'
               }
             >

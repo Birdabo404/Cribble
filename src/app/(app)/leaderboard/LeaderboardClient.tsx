@@ -48,6 +48,14 @@ import {
 } from '@/components/leaderboard/icons'
 import { PlateLayer } from '@/components/cosmetics/PlateLayer'
 import { AiBoard } from '@/components/leaderboard/AiBoard'
+import {
+  STAT_BAR_GRID_CLS,
+  STAT_CELL_CLS,
+  STAT_HINT_CLS,
+  STAT_ICON_SIZE,
+  STAT_LABEL_CLS,
+  STAT_VALUE_CLS
+} from '@/components/leaderboard/statBarClasses'
 import { BurnSeg } from '@/components/leaderboard/burn/BurnSeg'
 import { BurnStyles } from '@/components/leaderboard/burn/BurnStyles'
 import { StandingsScopeMenu } from '@/components/leaderboard/StandingsScopeMenu'
@@ -1052,6 +1060,28 @@ function LeaderboardArena() {
             inset: 0;
           }
 
+          /* Unplated rank-1 row treatment — subtle gold wash and left edge
+             keyline so rank 1 holds its champion presence even without a
+             plate. Static gradient only (no blur, no extra animation). */
+          .lb4-rank1-surface {
+            background: linear-gradient(
+              90deg,
+              rgb(var(--lb-gold) / 0.085),
+              rgb(var(--lb-gold) / 0.02) 48%,
+              transparent 78%
+            );
+            box-shadow: inset 2px 0 0 rgb(var(--lb-gold) / 0.65);
+          }
+          .lb4-rank1-surface:hover,
+          .lb4-rank1-surface:focus-visible {
+            background: linear-gradient(
+              90deg,
+              rgb(var(--lb-gold) / 0.13),
+              rgb(var(--lb-gold) / 0.04) 48%,
+              rgb(var(--lb-panel-edge) / 0.045) 78%
+            );
+          }
+
           /* CPU guard — freeze every infinite animation while the profile
              modal covers the arena (its backdrop blur would otherwise
              re-sample animating pixels every frame). */
@@ -1086,12 +1116,6 @@ function LeaderboardArena() {
 /* These own their 1s intervals so the clock only re-renders these leaf
    spans — previously the heartbeat re-rendered the entire arena (podium,
    all rows, stat bar) every single second. */
-
-const STAT_LABEL_CLS =
-  'flex items-center justify-center gap-1 whitespace-nowrap text-[10px] leading-tight tracking-[0.06em] text-zinc-300 sm:gap-1.5 sm:text-[11px] sm:tracking-[0.14em] md:tracking-[0.05em] lg:tracking-[0.16em]'
-
-const STAT_VALUE_CLS =
-  'mt-3 max-w-full text-[clamp(16px,4.6vw,20px)] leading-none tabular-nums [font-family:var(--font-pixel)] lg:text-[22px] xl:text-[24px]'
 
 function CountdownSegment({ value, suffix }: { value: number; suffix: string }) {
   return (
@@ -1151,7 +1175,7 @@ function SeasonCountdown({ state }: { state: SeasonState | null }) {
   return (
     <>
       <div className={STAT_LABEL_CLS}>
-        <IconHourglass size={13} className="shrink-0 text-zinc-400" />
+        <IconHourglass size={STAT_ICON_SIZE} className="shrink-0 text-zinc-400" />
         {label}
       </div>
       {!state || !target ? (
@@ -1253,15 +1277,12 @@ function StatBar({
     return 'border-t border-l border-[rgb(var(--lb-panel-edge)/0.08)] md:border-t-0'
   }
 
-  const cellCls =
-    'flex min-w-0 flex-col items-center overflow-hidden px-2.5 py-4 text-center sm:px-3.5 sm:py-5'
-
   return (
-    <div className="lb-panel grid grid-cols-2 overflow-hidden md:grid-cols-4 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,0.88fr)_minmax(0,0.98fr)_minmax(0,1.26fr)]">
+    <div className={`lb-panel ${STAT_BAR_GRID_CLS}`}>
       {/* players */}
-      <div className={`${cellCls} ${divCls(0)}`}>
+      <div className={`${STAT_CELL_CLS} ${divCls(0)}`}>
         <div className={STAT_LABEL_CLS}>
-          <IconUsers size={13} className="shrink-0 text-zinc-400" />
+          <IconUsers size={STAT_ICON_SIZE} className="shrink-0 text-zinc-400" />
           PLAYERS
         </div>
         <div className={`${STAT_VALUE_CLS} text-zinc-50`}>
@@ -1270,9 +1291,9 @@ function StatBar({
       </div>
 
       {/* online */}
-      <div className={`${cellCls} ${divCls(1)}`}>
+      <div className={`${STAT_CELL_CLS} ${divCls(1)}`}>
         <div className={STAT_LABEL_CLS}>
-          <IconPulse size={13} className="shrink-0 text-zinc-400" />
+          <IconPulse size={STAT_ICON_SIZE} className="shrink-0 text-zinc-400" />
           PLAYING NOW
         </div>
         <div className={`${STAT_VALUE_CLS} flex items-center justify-center gap-2.5 text-zinc-50`}>
@@ -1282,9 +1303,9 @@ function StatBar({
       </div>
 
       {/* top score — gold, with the holder's callsign */}
-      <div className={`${cellCls} ${divCls(2)}`}>
+      <div className={`${STAT_CELL_CLS} ${divCls(2)}`}>
         <div className={STAT_LABEL_CLS}>
-          <IconTrophy size={13} className="shrink-0 text-[rgb(var(--lb-gold)/0.85)]" />
+          <IconTrophy size={STAT_ICON_SIZE} className="shrink-0 text-[rgb(var(--lb-gold)/0.85)]" />
           TOP SCORE
         </div>
         <div
@@ -1297,14 +1318,14 @@ function StatBar({
           <AnimatedCounter value={topScore} duration={1100} formatter={(v) => formatCompact(Math.round(v))} />
         </div>
         {leaderName && (
-          <div className="mt-2 max-w-full truncate text-[11px] leading-tight tracking-[0.06em] text-zinc-400">
+          <div className={`${STAT_HINT_CLS} truncate`}>
             held by <span className="text-zinc-200">@{leaderName}</span>
           </div>
         )}
       </div>
 
       {/* season countdown — self-ticking */}
-      <div className={`${cellCls} ${divCls(3)}`}>
+      <div className={`${STAT_CELL_CLS} ${divCls(3)}`}>
         <SeasonCountdown state={season} />
       </div>
     </div>
@@ -1314,7 +1335,7 @@ function StatBar({
 /* ================= standings table ================= */
 
 const ROW_GRID =
-  'grid grid-cols-[3.6rem_minmax(0,1fr)_auto] md:grid-cols-[4.2rem_minmax(0,1fr)_8.5rem_5.5rem_10.5rem_6.5rem] items-center gap-3 px-4 md:px-5'
+  'grid grid-cols-[3.6rem_minmax(0,1fr)_auto] md:grid-cols-[5.25rem_minmax(0,1fr)_8.5rem_5.5rem_12rem_6.5rem] items-center gap-2 md:gap-3 px-3.5 md:px-5'
 
 function HeaderRow() {
   return (
@@ -1391,6 +1412,8 @@ function Row({
   setRef: (id: number, el: HTMLLIElement | null) => void
 }) {
   const medal = medalFor(user.rank)
+  const isPodium = medal !== null
+  const isChampion = user.rank === 1
   const topTool = user.topTools?.[0]
   const pct = topScore > 0 ? Math.max(2, Math.round((user.score / topScore) * 100)) : 0
   const plated = Boolean(user.plate)
@@ -1416,6 +1439,7 @@ function Row({
     <li
       ref={(el) => setRef(user.userId, el)}
       data-offstage=""
+      data-podium={isPodium ? user.rank : undefined}
       className={`lb4-row-in relative border-b border-[rgb(var(--lb-panel-edge)/0.05)] last:border-b-0 ${
         plated ? 'lb4-plated' : ''
       } ${stock ? 'lb4-stock' : ''} ${flash ? 'lb4-row-flash' : ''}`}
@@ -1425,18 +1449,21 @@ function Row({
         ['--pa' as string]: plated ? plateAccent : undefined
       }}
     >
-      {/* Row geometry: py-4 padding + h-9 avatar ⇒ ~68px rows. The plate
-          art scenes are tuned against this height — keep the two in sync.
-          (The slab is full-bleed in both themes; light mode crops the art
-          horizontally via masks, never vertically.) */}
+      {/* Row geometry: ranks 4+ stay at py-4 + h-9 avatar (~68px); ranks
+          1-3 step up to ~1.5x (~106px on desktop, ~92px on mobile) with
+          podium regalia and plate art filling the full height. */}
       <button
         type="button"
         onClick={() => onSelect(user)}
         aria-label={`Open profile — @${user.username}, rank ${user.rank}`}
-        className={`${ROW_GRID} group relative w-full py-4 text-left transition-colors focus-visible:outline-none ${
+        className={`${ROW_GRID} group relative w-full ${
+          isPodium ? 'py-5 md:py-6' : 'py-4'
+        } text-left transition-colors focus-visible:outline-none ${
           plated
             ? ''
-            : 'hover:bg-[rgb(var(--lb-panel-edge)/0.045)] focus-visible:bg-[rgb(var(--lb-panel-edge)/0.045)]'
+            : isChampion && !stock
+              ? 'lb4-rank1-surface'
+              : 'hover:bg-[rgb(var(--lb-panel-edge)/0.045)] focus-visible:bg-[rgb(var(--lb-panel-edge)/0.045)]'
         }`}
       >
         {user.plate && (
@@ -1511,10 +1538,10 @@ function Row({
         )}
 
         {/* rank + movement */}
-        <div className="relative flex items-center gap-2">
+        <div className={`relative flex items-center ${isPodium ? 'gap-1 md:gap-2' : 'gap-2'}`}>
           {medal ? (
             <span
-              className="inline-flex h-8 w-8 items-center justify-center text-[11px] [font-family:var(--font-pixel)]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center text-[13px] md:h-12 md:w-12 md:text-[17px] [font-family:var(--font-pixel)]"
               style={{
                 color: medal.fg,
                 border: `1px solid ${medalA(medal.rgb, 0.5)}`,
@@ -1525,7 +1552,7 @@ function Row({
               {user.rank}
             </span>
           ) : (
-            <span className="inline-flex h-8 w-8 items-center justify-center text-[11px] tabular-nums text-zinc-500 [font-family:var(--font-pixel)]">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-[11px] tabular-nums text-zinc-500 [font-family:var(--font-pixel)] md:w-12">
               {user.rank}
             </span>
           )}
@@ -1536,24 +1563,69 @@ function Row({
             the square avatar. The stock row reserves trailing space for the
             STOCK / GET A PLATE tag (right-aligned to this cell on md+) so a
             truncating name never runs under it. */}
-        <div className={`relative flex min-w-0 items-center gap-3${stock ? ' md:pr-24' : ''}`}>
-          <RankAvatar user={user} />
-          <span className="flex min-w-0 items-center gap-2">
-            <span
-              className="truncate font-display text-[13px] font-medium tracking-tight"
-              style={{ color: isYou ? 'rgb(var(--accent-rgb))' : 'rgb(var(--z100))' }}
-            >
-              {user.display_name || `@${user.username}`}
+        <div
+          className={`relative flex min-w-0 items-center ${isPodium ? 'gap-2.5 md:gap-4' : 'gap-3'}${
+            stock ? ' md:pr-24' : ''
+          }`}
+        >
+          <RankAvatar user={user} size={isPodium ? 'podium' : 'default'} />
+          {isPodium ? (
+            <span className="flex min-w-0 flex-col justify-center">
+              <span className="flex min-w-0 items-center gap-1.5 md:gap-2">
+                <span
+                  className="truncate font-display text-[14px] font-semibold tracking-tight md:text-[19px]"
+                  style={{ color: isYou ? 'rgb(var(--accent-rgb))' : 'rgb(var(--z50))' }}
+                >
+                  {user.display_name || `@${user.username}`}
+                </span>
+                {isProTier(user.tier) && (
+                  <span className="hidden shrink-0 md:inline-flex">
+                    <VerifiedBadge size={16} />
+                  </span>
+                )}
+                {user.team && (
+                  <span className="hidden shrink-0 md:inline-flex">
+                    <TeamMiniLogo team={user.team} size={16} />
+                  </span>
+                )}
+                {isYou && (
+                  <span className="shrink-0 text-[9px] tracking-[0.25em] text-accent">YOU</span>
+                )}
+              </span>
+              <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                <span className="lb4-cap truncate text-[10px] text-zinc-500 md:text-[11px]">
+                  @{user.username}
+                </span>
+                {isProTier(user.tier) && (
+                  <span className="inline-flex shrink-0 md:hidden">
+                    <VerifiedBadge size={12} />
+                  </span>
+                )}
+                {user.team && (
+                  <span className="inline-flex shrink-0 md:hidden">
+                    <TeamMiniLogo team={user.team} size={12} />
+                  </span>
+                )}
+              </span>
             </span>
-            {isProTier(user.tier) && <VerifiedBadge size={14} />}
-            {user.team && <TeamMiniLogo team={user.team} size={14} />}
-            <span className="lb4-cap hidden shrink-0 text-[10px] text-zinc-600 lg:inline">
-              @{user.username}
+          ) : (
+            <span className="flex min-w-0 items-center gap-2">
+              <span
+                className="truncate font-display text-[13px] font-medium tracking-tight"
+                style={{ color: isYou ? 'rgb(var(--accent-rgb))' : 'rgb(var(--z100))' }}
+              >
+                {user.display_name || `@${user.username}`}
+              </span>
+              {isProTier(user.tier) && <VerifiedBadge size={14} />}
+              {user.team && <TeamMiniLogo team={user.team} size={14} />}
+              <span className="lb4-cap hidden shrink-0 text-[10px] text-zinc-600 lg:inline">
+                @{user.username}
+              </span>
+              {isYou && (
+                <span className="shrink-0 text-[8px] tracking-[0.25em] text-accent">YOU</span>
+              )}
             </span>
-            {isYou && (
-              <span className="shrink-0 text-[8px] tracking-[0.25em] text-accent">YOU</span>
-            )}
-          </span>
+          )}
         </div>
 
         {/* top tool — deliberately NOT .lb4-dk. In a light-plated row this
@@ -1565,9 +1637,23 @@ function Row({
         <div className="relative hidden min-w-0 items-center gap-2 md:flex">
           {topTool ? (
             <>
-              <ToolIcon name={topTool.name} size={13} className="shrink-0 text-zinc-400" />
-              <span className="truncate text-xs text-zinc-300">{topTool.name}</span>
-              <span className="lb4-pct shrink-0 text-[9px] tabular-nums text-zinc-600">
+              <ToolIcon
+                name={topTool.name}
+                size={isPodium ? 15 : 13}
+                className="shrink-0 text-zinc-400"
+              />
+              <span
+                className={
+                  isPodium ? 'truncate text-[13px] text-zinc-200' : 'truncate text-xs text-zinc-300'
+                }
+              >
+                {topTool.name}
+              </span>
+              <span
+                className={`lb4-pct shrink-0 tabular-nums ${
+                  isPodium ? 'text-[10px] text-zinc-500' : 'text-[9px] text-zinc-600'
+                }`}
+              >
                 {topTool.percent}%
               </span>
             </>
@@ -1580,7 +1666,11 @@ function Row({
             where the runway's descent is finishing (ground alpha ~0.8–1),
             so the delta gets a scene-hued halo (.lb4-delta) to hold it
             against whatever the art paints beneath. */}
-        <div className="lb4-dk relative hidden text-right text-[11px] tabular-nums md:block">
+        <div
+          className={`lb4-dk relative hidden text-right tabular-nums md:block ${
+            isPodium ? 'text-xs' : 'text-[11px]'
+          }`}
+        >
           {user.todayScore > 0 ? (
             <span className="lb4-delta" style={{ color: 'rgb(var(--lb-delta))' }}>
               +{formatCompact(user.todayScore)}
@@ -1609,7 +1699,9 @@ function Row({
             </span>
           )}
           <div
-            className="text-[13px] leading-none tabular-nums [font-family:var(--font-pixel)]"
+            className={`${
+              isPodium ? 'text-[14px] md:text-[19px]' : 'text-[13px]'
+            } leading-none tabular-nums [font-family:var(--font-pixel)]`}
             style={{
               color: 'rgb(var(--lb-score))',
               // --lb-halo (0 everywhere except light-plated rows) gates a
@@ -1624,7 +1716,11 @@ function Row({
           >
             {formatNumber(user.score)}
           </div>
-          <div className="mt-1.5 h-0.5 overflow-hidden rounded-full bg-[rgb(var(--lb-panel-edge)/0.07)]">
+          <div
+            className={`${
+              isPodium ? 'mt-2 h-1' : 'mt-1.5 h-0.5'
+            } overflow-hidden rounded-full bg-[rgb(var(--lb-panel-edge)/0.07)]`}
+          >
             <div
               className="ml-auto h-full rounded-full"
               style={{
@@ -1638,7 +1734,11 @@ function Row({
         </div>
 
         {/* status */}
-        <div className="lb4-dk relative hidden items-center justify-end gap-1.5 text-[10px] tabular-nums md:flex">
+        <div
+          className={`lb4-dk relative hidden items-center justify-end gap-1.5 tabular-nums md:flex ${
+            isPodium ? 'text-[11px]' : 'text-[10px]'
+          }`}
+        >
           {user.isActive ? (
             <>
               <span
@@ -1704,23 +1804,44 @@ function Row({
 }
 
 function SkeletonRow({ index }: { index: number }) {
+  const isPodium = index < 3
   return (
     <li
       className="lb4-row-in border-b border-[rgb(var(--lb-panel-edge)/0.05)]"
       style={{ ['--rd' as string]: `${index * 50}ms` }}
     >
-      {/* mirrors the live Row geometry (py-4 + h-9 avatar ⇒ ~68px) so the
-          table doesn't jump when data lands; shimmer blocks ride the
+      {/* mirrors the live Row geometry (ranks 1-3 ~1.5x height, 4+ ~68px)
+          so the table doesn't jump when data lands; shimmer blocks ride the
           panel-edge ink so they read on the white panel too */}
-      <div className={`${ROW_GRID} animate-pulse py-4`}>
-        <span className="h-8 w-8 bg-[rgb(var(--lb-panel-edge)/0.05)]" />
-        <span className="flex items-center gap-3">
-          <span className="h-9 w-9 rounded-full bg-[rgb(var(--lb-panel-edge)/0.05)]" />
-          <span className="h-3 w-32 rounded bg-[rgb(var(--lb-panel-edge)/0.05)]" />
+      <div className={`${ROW_GRID} animate-pulse ${isPodium ? 'py-5 md:py-6' : 'py-4'}`}>
+        <span
+          className={
+            isPodium
+              ? 'h-9 w-9 bg-[rgb(var(--lb-panel-edge)/0.05)] md:h-12 md:w-12'
+              : 'h-8 w-8 bg-[rgb(var(--lb-panel-edge)/0.05)] md:w-12'
+          }
+        />
+        <span className={`flex items-center ${isPodium ? 'gap-3 md:gap-4' : 'gap-3'}`}>
+          <span
+            className={`${
+              isPodium ? 'h-11 w-11 md:h-[58px] md:w-[58px]' : 'h-9 w-9'
+            } shrink-0 rounded-full bg-[rgb(var(--lb-panel-edge)/0.05)]`}
+          />
+          <span
+            className={
+              isPodium
+                ? 'h-4 w-36 rounded bg-[rgb(var(--lb-panel-edge)/0.05)]'
+                : 'h-3 w-32 rounded bg-[rgb(var(--lb-panel-edge)/0.05)]'
+            }
+          />
         </span>
         <span className="hidden h-3 w-20 rounded bg-[rgb(var(--lb-panel-edge)/0.04)] md:block" />
         <span className="hidden h-3 w-10 justify-self-end rounded bg-[rgb(var(--lb-panel-edge)/0.04)] md:block" />
-        <span className="h-3.5 w-24 justify-self-end rounded bg-[rgb(var(--lb-panel-edge)/0.06)]" />
+        <span
+          className={`${
+            isPodium ? 'h-4 w-28 md:h-5 md:w-36' : 'h-3.5 w-24'
+          } justify-self-end rounded bg-[rgb(var(--lb-panel-edge)/0.06)]`}
+        />
         <span className="hidden h-3 w-14 justify-self-end rounded bg-[rgb(var(--lb-panel-edge)/0.04)] md:block" />
       </div>
     </li>

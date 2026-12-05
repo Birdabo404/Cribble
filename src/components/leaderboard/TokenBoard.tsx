@@ -44,6 +44,10 @@ import { CrtBurn, type BurnFeed, type BurnSelection } from '@/components/leaderb
 import { cursorProfileUrl } from '@/components/leaderboard/crtFeeds'
 import { CursorBoard } from '@/components/leaderboard/CursorBoard'
 import { leaderboardScrollTo } from '@/components/leaderboard/LeaderboardScrollRuntime'
+import {
+  STAT_BAR_GRID_CLS,
+  STAT_ICON_SIZE
+} from '@/components/leaderboard/statBarClasses'
 import { TokenPlayerCard } from '@/components/leaderboard/TokenPlayerCard'
 import {
   IconCrownSolid,
@@ -544,8 +548,12 @@ function CliTokenBoard({
       {/* .bb on the root so the stat strip and the toolbar resolve the same
           tokens as the slab — one register for all three bands. */}
       <div ref={rootRef} className="bb space-y-4">
-        <section className="bb-slab bb-stats">
-          <BurnStat icon={<IconUsers size={11} className="bb-ink-2" />} label="PLAYERS" hint="opted in">
+        <section className={`bb-slab bb-stats ${STAT_BAR_GRID_CLS}`}>
+          <BurnStat
+            icon={<IconUsers size={STAT_ICON_SIZE} className="shrink-0 bb-ink-2" />}
+            label="PLAYERS"
+            hint="opted in"
+          >
             <AnimatedCounter
               value={totals?.pilots ?? 0}
               duration={1000}
@@ -554,7 +562,7 @@ function CliTokenBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconFlame size={11} className="bb-ember" />}
+            icon={<IconFlame size={STAT_ICON_SIZE} className="shrink-0 bb-ember" />}
             label="TOKENS TORCHED"
             hint={windowMeta?.label.toLowerCase()}
           >
@@ -562,7 +570,7 @@ function CliTokenBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconTrophy size={11} className="bb-ember" />}
+            icon={<IconTrophy size={STAT_ICON_SIZE} className="shrink-0 bb-ember" />}
             label="EST. BURN"
             hint="not a billing receipt"
           >
@@ -570,9 +578,10 @@ function CliTokenBoard({
           </BurnStat>
 
           <BurnStat
-            icon={<IconCrownSolid size={11} className="text-[rgb(var(--lb-gold))]" />}
+            icon={<IconCrownSolid size={STAT_ICON_SIZE} className="shrink-0 text-[rgb(var(--lb-gold))]" />}
             label="TOP BURNER"
             hint={leader ? formatUsd(leader.burnUsd) : undefined}
+            valueTitle={leader ? `@${leader.username.toUpperCase()}` : undefined}
             valueStyle={
               leader
                 ? {
@@ -703,14 +712,14 @@ function CliTokenBoard({
            zones: index + identity, figures. */
         .bb-grid-cli {
           display: grid;
-          grid-template-columns: 40px minmax(0, 1fr) auto;
+          grid-template-columns: 48px minmax(0, 1fr) auto;
           column-gap: 10px;
           align-items: center;
         }
         @media (min-width: 768px) {
           .bb-grid-cli {
-            grid-template-columns: 56px minmax(0, 1fr) minmax(0, 200px) 116px 140px;
-            column-gap: 24px;
+            grid-template-columns: 68px minmax(0, 1fr) minmax(0, 190px) 124px 176px;
+            column-gap: 20px;
           }
         }
         /* Phones: the pixel font runs 1em a glyph, so a 15px $307,175* is
@@ -753,9 +762,16 @@ function TokenRow({
       : 'Agent not reported'
   const exactTokens = `${formatExactInteger(row.totalTokens)} tokens`
   const char = (row.displayName || row.username).charAt(0).toUpperCase()
+  const isPodium = row.rank <= 3
+  const badgeSize = isPodium ? 16 : 14
 
   return (
-    <li ref={rowRef} className="bb-row" data-yours={isMe || undefined}>
+    <li
+      ref={rowRef}
+      className="bb-row"
+      data-yours={isMe || undefined}
+      data-podium={isPodium ? row.rank : undefined}
+    >
       {/* The whole row is the button, so the label carries the two figures
           a reader would otherwise lose behind it. */}
       <button
@@ -775,12 +791,12 @@ function TokenRow({
               <span className="bb-name">{row.displayName}</span>
               {isProTier(row.tier) && (
                 <BurnTip text="Verified · Cribble Premium" focusable>
-                  <VerifiedBadge size={14} />
+                  <VerifiedBadge size={badgeSize} />
                 </BurnTip>
               )}
               {row.team && (
                 <BurnTip text={`Team · ${row.team.name}`}>
-                  <TeamMiniLogo team={row.team} size={14} />
+                  <TeamMiniLogo team={row.team} size={badgeSize} />
                 </BurnTip>
               )}
               {isMe && <span className="bb-tag bb-tag-you">YOU</span>}
@@ -789,7 +805,7 @@ function TokenRow({
                 other row prints its persona; the crown leads rank 1. */}
             {title && medal ? (
               <span className="bb-persona bb-md-only" style={{ color: medal.fg }}>
-                {row.rank === 1 && <BurnCrown />}
+                {row.rank === 1 && <BurnCrown size={15} />}
                 <span className="bb-persona-label">{title}</span>
               </span>
             ) : (
