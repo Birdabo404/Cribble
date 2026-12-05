@@ -551,7 +551,7 @@ export function CursorProfileSection() {
     if (state.phase !== 'linked' || unlinking) return
     if (
       !window.confirm(
-        `Unlink @${state.profile.cursorUsername}? You drop off the CURSOR board and the synced history Cribble accumulated for this profile is erased.`
+        `Unlink @${state.profile.cursorUsername}? You drop off the GROK BUILD board and the synced history Cribble accumulated for this profile is erased.`
       )
     ) {
       return
@@ -720,7 +720,7 @@ export function CursorProfileSection() {
 
             <SettingsRow
               label="Show on THE BURN"
-              description="Appear on the board's CURSOR source, ranked by token burn. Turning this off hides you without unlinking."
+              description="Appear on the board's GROK BUILD source, ranked by token burn. Turning this off hides you without unlinking."
             >
               <Switch
                 checked={state.profile.boardEnabled}

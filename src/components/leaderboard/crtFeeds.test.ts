@@ -360,8 +360,8 @@ describe('cursorDossier', () => {
       figure: { label: 'TOKENS', value: 1_200_000, format: expect.any(Function) },
       bar: { label: 'FUEL', frac: 0.5 },
       seed: 9001,
-      hint: 'PRESS START ─ OPEN CURSOR.COM PROFILE',
-      aria: 'Open cursor.com profile — @pilot.dev, rank 3'
+      hint: 'PRESS START ─ OPEN GROK BUILD PROFILE',
+      aria: 'Open Grok Build profile — @pilot.dev, rank 3'
     })
   })
 
@@ -379,7 +379,7 @@ describe('cursorDossier', () => {
       url: 'https://pbs.twimg.com/profile_images/1/xhandle.jpg',
       handle: 'xhandle'
     })
-    expect(dossier.aria).toBe('Open cursor.com profile — @someone.else, rank 3')
+    expect(dossier.aria).toBe('Open Grok Build profile — @someone.else, rank 3')
   })
 
   it('formats the TOKENS figure compact and upper-case from rounded frames', () => {

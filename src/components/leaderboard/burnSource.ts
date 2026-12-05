@@ -13,5 +13,5 @@ export type BoardFeedReport<Row> = { rows: Row[] | null; failed: boolean }
 
 export const SOURCES: { id: BurnSource; label: string }[] = [
   { id: 'cli', label: 'CLI' },
-  { id: 'cursor', label: 'CURSOR' }
+  { id: 'cursor', label: 'GROK BUILD' }
 ]

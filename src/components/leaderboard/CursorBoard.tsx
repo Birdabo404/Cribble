@@ -111,7 +111,7 @@ const COLUMNS: readonly BurnColumn[] = [
 ]
 
 const FOOTNOTE =
-  'RANKED BY CURSOR.COM PROFILE TOKENS · OPT-IN · SCRAPED FROM PUBLIC PROFILES · NO CLI NEEDED'
+  'RANKED BY GROK BUILD PROFILE TOKENS · OPT-IN · SCRAPED FROM PUBLIC PROFILES · NO CLI NEEDED'
 
 // The settings agent registers a 'cursor-profile' section; until that id
 // lands in SETTINGS_SECTION_IDS the CTA falls back to the account tab.
@@ -121,7 +121,7 @@ function cursorProfileSection(): SettingsSectionId {
   return isSettingsSectionId(CURSOR_PROFILE_SECTION) ? CURSOR_PROFILE_SECTION : 'account'
 }
 
-const LINK_CTA = 'LINK YOUR CURSOR.COM PROFILE — NO CLI NEEDED'
+const LINK_CTA = 'LINK YOUR GROK BUILD PROFILE — NO CLI NEEDED'
 
 /** Where the signed-in viewer stands with the CURSOR board: resolved
  *  from /api/user/me plus /api/user/cursor-profile. Drives which opt-in
@@ -486,7 +486,7 @@ export function CursorBoard({
                 setFailed(false)
                 onWindowChange(next)
               }}
-              ariaLabel="Cursor leaderboard period"
+              ariaLabel="Grok Build leaderboard period"
             />
 
             <div className="bb-seg">
@@ -495,7 +495,7 @@ export function CursorBoard({
                 className="bb-segbtn"
                 onClick={() => void refresh()}
                 disabled={refreshing}
-                aria-label="Refresh cursor leaderboard"
+                aria-label="Refresh Grok Build leaderboard"
               >
                 <IconRefresh size={11} className={refreshing ? 'animate-spin' : ''} />
                 {refreshing ? 'SYNCING' : 'REFRESH'}
@@ -523,10 +523,10 @@ export function CursorBoard({
             columns={COLUMNS}
             gridClassName="bb-grid-cursor"
             state={state}
-            ariaLabel="Cursor burn board"
+            ariaLabel="Grok Build burn board"
             errorNode={
               <p className="bb-line bb-error" role="alert">
-                The Cursor board failed to load.
+                The Grok Build board failed to load.
                 <button type="button" className="bb-toggle" onClick={retry}>
                   [ RETRY ]
                 </button>
@@ -535,14 +535,14 @@ export function CursorBoard({
             emptyNode={
               schemaReady ? (
                 <BurnEmpty
-                  title="NO CURSOR PROFILES ON THE BOARD YET"
-                  body="Set your cursor.com profile to public, claim your handle, and your burn shows up instantly. Works from any machine — no CLI needed."
+                  title="NO GROK BUILD PROFILES ON THE BOARD YET"
+                  body="Set your cursor.com profile to public, claim your handle, and your Grok Build burn shows up instantly. Works from any machine — no CLI needed."
                   action={viewer === 'linked' ? undefined : { label: LINK_CTA, onClick: openOptIn }}
                 />
               ) : (
                 <BurnEmpty
                   title="BOARD WARMING UP"
-                  body="The page is ready, but the cursor profile migration has not been installed yet."
+                  body="The page is ready, but the Grok Build profile migration has not been installed yet."
                 />
               )
             }

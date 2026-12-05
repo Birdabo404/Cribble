@@ -167,7 +167,7 @@ export function cursorDossier(row: CursorBoardRow, leaderTokens: string): CrtDos
     figure: { label: 'TOKENS', value: tokens, format: formatTokenFigure },
     bar: { label: 'FUEL', frac: shareOf(tokens, tokenCountToNumber(leaderTokens)) },
     seed: row.userId,
-    hint: 'PRESS START ─ OPEN CURSOR.COM PROFILE',
-    aria: `Open cursor.com profile — @${row.cursorUsername}, rank ${row.rank}`
+    hint: 'PRESS START ─ OPEN GROK BUILD PROFILE',
+    aria: `Open Grok Build profile — @${row.cursorUsername}, rank ${row.rank}`
   }
 }

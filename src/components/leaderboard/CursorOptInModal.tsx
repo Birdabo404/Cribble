@@ -743,7 +743,7 @@ export function CursorOptInModal({
       className="cu-root fixed inset-0 z-[80] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Join the Cursor burn board"
+      aria-label="Join the Grok Build burn board"
       data-reduced={reduced || undefined}
     >
       <div className="cu-backdrop absolute inset-0" onClick={onClose} aria-hidden />
@@ -784,9 +784,8 @@ export function CursorOptInModal({
 
                     <h2 className="cu-headline">NEW CHALLENGER DETECTED</h2>
                     <p className="cu-sub">
-                      CLAIM YOUR PUBLIC CURSOR.COM PROFILE AND YOUR BURN GOES UP
-                      IN LIGHTS. NO CLI — THE BOARD READS WHAT YOUR PROFILE
-                      ALREADY SHOWS.
+                      LINK YOUR PUBLIC CURSOR.COM PROFILE TO JOIN THE GROK BUILD
+                      BOARD. NO CLI — IT READS WHAT YOUR PROFILE ALREADY SHOWS.
                     </p>
 
                     <div
@@ -934,7 +933,7 @@ export function CursorOptInModal({
                       {phase.profile.displayName || `@${phase.profile.cursorUsername}`}
                     </div>
                     <div className="cu-ruser">
-                      @{phase.profile.cursorUsername} · CURSOR.COM
+                      @{phase.profile.cursorUsername} · GROK BUILD
                     </div>
 
                     <div className="cu-stats">
