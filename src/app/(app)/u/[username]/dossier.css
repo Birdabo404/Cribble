@@ -657,7 +657,7 @@ html.light .pf-dossier {
   }
 }
 
-/* Activity grid dot; data-level 0-4 is the active-time quantile.
+/* Activity grid dot; data-level 0-4 is the daily-score quantile.
    Levels 0-2 are the ink density ramp (1.13 / 1.54 / 2.28:1 on paper);
    the top two quantiles go live in lime: level 3 is solid --pf-dot-3
    (lime-ink on paper, 5.02:1; a dimmed lime on blue, 3.59:1), level 4

@@ -1,25 +1,23 @@
 'use client'
 
 // ACTIVITY GRID — 13 weeks x 7 days of dots on the RECORD pane, fed by
-// PublicProfile.activity.days (the user_scores activity_days rollup).
-// Geometry and levels come from activityMatrix.ts (named apart from this
-// file on purpose: activityGrid.ts + ActivityGrid.tsx collide on a
-// case-insensitive filesystem — tsc drops the .tsx from the include set
-// and './ActivityGrid' resolves to the .ts). This file is only the
-// markup. A lit dot is extension focus time, CLI token usage, or both.
-// The tooltip names the duration when there is focus time, and AGENT
-// ACTIVITY when the day is tokens only — raw token counts stay off the
-// public profile. Dots are <data> elements in chronological DOM order (oldest
-// first, column-major) because the boot stagger walks them as a
-// [7, 13] grid from 'start'. Month ticks live in an eighth row of the
+// PublicProfile.activity.days (daily scores from the same read as the
+// dashboard's activity card). Geometry and levels come from
+// activityMatrix.ts (named apart from this file on purpose:
+// activityGrid.ts + ActivityGrid.tsx collide on a case-insensitive
+// filesystem — tsc drops the .tsx from the include set and
+// './ActivityGrid' resolves to the .ts). This file is only the markup.
+// A lit dot is a day that scored; the tooltip names its points. Dots are
+// <data> elements in chronological DOM order (oldest first, column-major)
+// because the boot stagger walks them as a [7, 13] grid from 'start'. Month ticks live in an eighth row of the
 // same grid so they share the dot columns; every column gets a tick cell
 // (empty where no month starts) so auto-placement keeps the dots in the
 // seven rows above. Tick spans are zero-width and overflow to the right,
 // so they never widen a column.
 
 import { useMemo, type CSSProperties } from 'react'
-import { formatDuration } from '@/components/dashboard-v2/format'
-import type { ActivityDay } from '@/lib/userStats'
+import { formatNumber } from '@/components/dashboard-v2/format'
+import type { ActivityDay } from '@/lib/activity'
 import {
   buildActivityGrid,
   flattenChronological,
@@ -58,15 +56,9 @@ const tickStyle: CSSProperties = {
 
 const hiddenStyle: CSSProperties = { visibility: 'hidden' }
 
-const cellTitle = (
-  date: string,
-  activeMs: number,
-  tokens: number,
-  future: boolean
-): string => {
+const cellTitle = (date: string, score: number, future: boolean): string => {
   if (future) return date
-  if (activeMs > 0) return `${date} · ${formatDuration(activeMs)}`
-  if (tokens > 0) return `${date} · AGENT ACTIVITY`
+  if (score > 0) return `${date} · ${formatNumber(score)} PTS`
   return `${date} · NO ACTIVITY`
 }
 
@@ -109,11 +101,11 @@ export function ActivityGrid({
           {cells.map((cell) => (
             <data
               key={cell.date}
-              value={cell.activeMs}
+              value={cell.score}
               className="pf-grid-dot"
               data-level={cell.level}
               data-future={cell.future || undefined}
-              title={cellTitle(cell.date, cell.activeMs, cell.tokens, cell.future)}
+              title={cellTitle(cell.date, cell.score, cell.future)}
               style={cell.future ? hiddenStyle : undefined}
             />
           ))}

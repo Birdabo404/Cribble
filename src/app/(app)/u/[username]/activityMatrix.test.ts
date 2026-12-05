@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ActivityDay } from '@/lib/userStats'
+import type { ActivityDay } from '@/lib/activity'
 import {
   buildActivityGrid,
   flattenChronological,
@@ -16,7 +16,7 @@ import {
 const NOW = new Date('2026-09-03T10:00:00.000Z')
 const DAY_MS = 86_400_000
 
-const day = (date: string, activeMs: number): ActivityDay => ({ date, activeMs })
+const day = (date: string, score: number): ActivityDay => ({ date, score })
 
 const keyDaysAgo = (n: number) =>
   new Date(Date.UTC(2026, 8, 3) - n * DAY_MS).toISOString().split('T')[0]
@@ -35,7 +35,7 @@ describe('buildActivityGrid shape', () => {
     const grid = buildActivityGrid([day('2026-09-03', 1_000)], NOW)
     const today = grid.weeks[12][4]
     expect(today.date).toBe('2026-09-03')
-    expect(today.activeMs).toBe(1_000)
+    expect(today.score).toBe(1_000)
     expect(today.future).toBe(false)
   })
 
@@ -70,10 +70,9 @@ describe('future cells', () => {
     const grid = buildActivityGrid([day('2026-09-04', 9_999), day('2026-09-05', 9_999)], NOW)
     const [, , , , today, fri, sat] = grid.weeks[12]
     expect(today.future).toBe(false)
-    expect(fri).toEqual({ date: '2026-09-04', activeMs: 0, tokens: 0, level: 0, future: true })
-    expect(sat).toEqual({ date: '2026-09-05', activeMs: 0, tokens: 0, level: 0, future: true })
+    expect(fri).toEqual({ date: '2026-09-04', score: 0, level: 0, future: true })
+    expect(sat).toEqual({ date: '2026-09-05', score: 0, level: 0, future: true })
     expect(grid.activeDays).toBe(0)
-    expect(grid.maxMs).toBe(0)
   })
 
   it('has no future cells when now is a Saturday', () => {
@@ -89,21 +88,13 @@ describe('window', () => {
       NOW
     )
     expect(grid.activeDays).toBe(2)
-    expect(grid.weeks[0][0].activeMs).toBe(5_000)
+    expect(grid.weeks[0][0].score).toBe(5_000)
     expect(flattenChronological(grid).find((c) => c.date === '2026-06-06')).toBeUndefined()
-  })
-
-  it('reports maxMs over the window', () => {
-    const grid = buildActivityGrid(
-      [day('2026-06-01', 99_999), day('2026-07-01', 4_000), day('2026-08-01', 7_000)],
-      NOW
-    )
-    expect(grid.maxMs).toBe(7_000)
   })
 
   it('merges duplicate dates', () => {
     const grid = buildActivityGrid([day('2026-09-01', 1_000), day('2026-09-01', 2_000)], NOW)
-    expect(grid.weeks[12][2].activeMs).toBe(3_000)
+    expect(grid.weeks[12][2].score).toBe(3_000)
     expect(grid.activeDays).toBe(1)
   })
 })
@@ -151,7 +142,7 @@ describe('levels', () => {
     expect(levelOf(grid, '2026-08-23')).toBe(1)
     expect(levelOf(grid, '2026-08-27')).toBe(4)
     for (const cell of flattenChronological(grid)) {
-      if (cell.activeMs > 0) expect(cell.level).toBeGreaterThanOrEqual(1)
+      if (cell.score > 0) expect(cell.level).toBeGreaterThanOrEqual(1)
       else expect(cell.level).toBe(0)
     }
   })
@@ -179,48 +170,6 @@ describe('levels', () => {
     for (const cell of flattenChronological(buildActivityGrid(days, NOW))) {
       expect([0, 1, 2, 3, 4]).toContain(cell.level)
     }
-  })
-})
-
-describe('token activity', () => {
-  const levelOf = (grid: ReturnType<typeof buildActivityGrid>, date: string): GridLevel =>
-    flattenChronological(grid).find((c) => c.date === date)!.level
-
-  it('counts a token-only day as active, including streak', () => {
-    const grid = buildActivityGrid(
-      [{ date: '2026-09-03', activeMs: 0, tokens: 500 }],
-      NOW
-    )
-    const today = grid.weeks[12][4]
-    expect(today).toMatchObject({
-      date: '2026-09-03',
-      activeMs: 0,
-      tokens: 500,
-      future: false
-    })
-    expect(today.level).toBeGreaterThanOrEqual(1)
-    expect(grid.activeDays).toBe(1)
-    expect(grid.currentStreak).toBe(1)
-    expect(grid.maxMs).toBe(0)
-  })
-
-  it('uses the brighter of the focus-time and token levels', () => {
-    // ms scale (two distinct): 10 → 1, 100 → 4.
-    // token scale (three distinct, max 800): 50 → 1, 200 → 1, 800 → 4.
-    const grid = buildActivityGrid(
-      [
-        { date: '2026-09-01', activeMs: 10, tokens: 800 },
-        { date: '2026-09-02', activeMs: 100, tokens: 50 },
-        { date: '2026-09-03', activeMs: 0, tokens: 200 }
-      ],
-      NOW
-    )
-    expect(levelOf(grid, '2026-09-01')).toBe(4)
-    expect(levelOf(grid, '2026-09-02')).toBe(4)
-    expect(levelOf(grid, '2026-09-03')).toBe(1)
-    expect(grid.activeDays).toBe(3)
-    expect(grid.currentStreak).toBe(3)
-    expect(grid.maxMs).toBe(100)
   })
 })
 
@@ -259,7 +208,7 @@ describe('currentStreak', () => {
     expect(buildActivityGrid([day(keyDaysAgo(0), 1)], NOW).currentStreak).toBe(1)
   })
 
-  it('zero-ms days do not extend a streak', () => {
+  it('zero-score days do not extend a streak', () => {
     const grid = buildActivityGrid([day(keyDaysAgo(1), 0), day(keyDaysAgo(2), 1)], NOW)
     expect(grid.currentStreak).toBe(0)
   })
