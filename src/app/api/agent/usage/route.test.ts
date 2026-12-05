@@ -751,20 +751,20 @@ describe('POST /api/agent/usage — strict validation', () => {
     addKey()
 
     const overflow = payload()
-    const day = (overflow.daily as Array<Record<string, unknown>>)[0]
+    const day = overflow.daily[0]
     day.inputTokens = 600_000_000_000
     day.outputTokens = 600_000_000_000
     const overflowRes = await POST(request(overflow))
     const overflowBody = await overflowRes.json()
 
     const dupDaily = payload()
-    const baseDay = (dupDaily.daily as Array<Record<string, unknown>>)[0]
+    const baseDay = dupDaily.daily[0]
     dupDaily.daily = [baseDay, { ...baseDay }]
     const dupDailyRes = await POST(request(dupDaily))
     const dupDailyBody = await dupDailyRes.json()
 
     const dupEvents = eventPayload()
-    const baseEvent = (dupEvents.events as Array<Record<string, unknown>>)[0]
+    const baseEvent = dupEvents.events[0]
     dupEvents.events = [baseEvent, { ...baseEvent }]
     const dupEventsRes = await POST(request(dupEvents))
     const dupEventsBody = await dupEventsRes.json()
