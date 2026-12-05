@@ -91,7 +91,7 @@ export function NavDrawer({
       <div
         onClick={onClose}
         aria-hidden
-        className={`absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${
+        className={`nav-drawer-scrim absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${
           open ? 'opacity-100' : 'opacity-0'
         }`}
       />

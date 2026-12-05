@@ -98,9 +98,9 @@ export function Descent({
 
         /* Full tier (html.lx-motion-full, set by LandingScrollRuntime):
            the altitude gradient and star tiles above are superseded by the
-           fixed .lx-atmo layer stack (globals.css), which cross-fades the
-           same journey from the scrubbed --alt over the WHOLE page instead
-           of keying it to this section's own height. This surface goes
+           fixed .lx-atmo layer stack (globals.css), which plays the same
+           journey against scroll progress over the WHOLE page instead of
+           keying it to this section's own height. This surface goes
            transparent so the two never double up; lite/still keep the
            static version. */
         html.lx-motion-full:not(.light) .lx-descent {

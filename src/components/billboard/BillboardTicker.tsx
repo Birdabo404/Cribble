@@ -213,6 +213,19 @@ export function BillboardTicker() {
   })
   /** Hover pause — mirrors the CSS :hover that pauses the progress bar. */
   const [paused, setPaused] = useState(false)
+  /** Scrolled out of view: the ambient loops (shader bed, marquee, live
+   *  dot) park; the rotation clock keeps running. The shell mounts and
+   *  unmounts with the show, hence a ref callback. */
+  const [offstage, setOffstage] = useState(false)
+  const stageObserverRef = useRef<IntersectionObserver | null>(null)
+  const shellRef = useCallback((el: HTMLElement | null) => {
+    stageObserverRef.current?.disconnect()
+    stageObserverRef.current = null
+    if (!el) return
+    const observer = new IntersectionObserver(([entry]) => setOffstage(!entry.isIntersecting))
+    observer.observe(el)
+    stageObserverRef.current = observer
+  }, [])
   /** Unspent hold for the current cycle: banked on pause, spent on resume. */
   const holdRemainingRef = useRef(BILLBOARD_HYPE_HOLD_MS)
   /** When the running hold timer started; 0 = nothing unbanked running. */
@@ -549,7 +562,12 @@ export function BillboardTicker() {
             strip anatomy as the announce card, so the flip reads as one
             continuous surface. The leaving copy's animate=false renders
             it resolved — no sting replay while it slides out. */}
-        <HypeAnnouncement item={item} animate={animate} paused={paused} className={hoverCls} />
+        <HypeAnnouncement
+          item={item}
+          animate={animate}
+          paused={paused || offstage}
+          className={hoverCls}
+        />
       </Link>
     )
   }
@@ -561,7 +579,9 @@ export function BillboardTicker() {
     >
       <div className="billboard-slot-inner">
         <aside
+          ref={shellRef}
           aria-label={chrome.ariaLabel}
+          data-offstage={offstage ? '' : undefined}
           className="billboard-shell relative"
           style={
             {

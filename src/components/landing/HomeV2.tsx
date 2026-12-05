@@ -18,6 +18,11 @@ import { Rail } from '@/components/landing/hero/Rail'
 import { Tower } from '@/components/landing/hero/Tower'
 import { PILOTS } from '@/components/landing/pilots'
 import { LandingScrollRuntime } from '@/components/landing/scrollFx'
+import {
+  ATMO_STAR_LATTICES,
+  HERO_STAR_LATTICES,
+  StarRows
+} from '@/components/landing/StarRows'
 // Type-only on purpose: landingLive.ts is server code (service-role
 // client) and must never enter this client bundle.
 import type { GlobePin, LandingLive } from '@/lib/landingLive'
@@ -66,16 +71,14 @@ export default function HomeV2({
   return (
     <>
     {/* ATMOSPHERE — the page-long color journey (dark mode, full tier
-        only). Fixed gradient layers cross-faded by opacity from --alt,
-        painted UNDER #smooth-wrapper (earlier sibling; the smoother makes
-        the wrapper position:fixed, so tree order keeps content on top).
+        only). A fixed star field under one tint layer, restyled by the
+        scroll runtime as altitude drops (landing/atmosphere.ts), painted
+        UNDER #smooth-wrapper (earlier sibling; the smoother makes the
+        wrapper position:fixed, so tree order keeps content on top).
         display:none until html.lx-motion-full arms it — see globals.css. */}
     <div aria-hidden className="lx-atmo">
-      <div className="lx-atmo-base" />
-      <div className="lx-atmo-stars" />
-      <div className="lx-atmo-strato" />
-      <div className="lx-atmo-meso" />
-      <div className="lx-atmo-dusk" />
+      <StarRows className="lx-atmo-stars" lattices={ATMO_STAR_LATTICES} />
+      <div className="lx-atmo-tint" />
     </div>
 
     {/* SMOOTH WRAPPER — ScrollSmoother's wrapper/content pair. Plain divs
@@ -88,12 +91,12 @@ export default function HomeV2({
       ref={heroRef}
       className="min-h-screen-safe lx-hero text-zinc-100 font-mono selection:bg-accent/20 flex flex-col relative overflow-hidden"
     >
-      {/* star tiles on their own layer so the hero pin can streak them via
-          transform (scaleY) instead of repainting background-size. Hidden
-          (and the tiles stay on .lx-hero itself) until the full tier arms. */}
-      <div
-        aria-hidden
+      {/* the star field on its own layer so the hero pin can streak it via
+          transform (scaleY). Hidden (and the tiles stay on .lx-hero itself)
+          until the full tier arms. */}
+      <StarRows
         className="lx-hero-stars pointer-events-none absolute inset-0"
+        lattices={HERO_STAR_LATTICES}
       />
       {/* thin horizon line — single retro accent. The hero pin flares it
           into the tear at the end of the atmospheric entry (.lx-horizon). */}

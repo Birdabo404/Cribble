@@ -1147,11 +1147,10 @@ html.light .pf-page {
    class LandingScrollRuntime adds only when the GSAP chunk has loaded on
    the full capability tier (desktop, fine pointer, ≥4 cores) and the
    ScrollSmoother is live. Without it, none of these rules exist and the
-   landing renders byte-identical to its CSS-only self. Inputs, all
-   written on <html> by the runtime, all defaulting to rest via var()
-   fallbacks:
-     --alt  0..1  page-long descent progress (one ScrollTrigger)
-     --vel  0..1  lerp-smoothed |scroll velocity| (one gsap ticker)
+   landing renders byte-identical to its CSS-only self. The runtime's
+   one CSS input is --vel (0..1, lerp-smoothed |scroll velocity|, one
+   gsap ticker, written on the grain sheet and defaulting to rest via
+   its var() fallback); the atmosphere stack is restyled inline.
 
    The velocity shear (skewY on every .page-zoom-out descent wrapper) is
    retired. Its blanket will-change promoted seven full-height section
@@ -1160,17 +1159,25 @@ html.light .pf-page {
    source of scroll-time long tasks there. Nothing else consumed --skew,
    so the runtime no longer writes it. */
 
-/* Hero star tiles move off .lx-hero onto their own layer so the pinned
-   entry can stretch them into streaks with a compositor-only scaleY
-   (hero/heroPin.ts) instead of repainting background-size. At rest
-   (scaleY 1) the tiles render exactly as the originals did. Dark only —
-   the light hero is a clean white sheet with no stars. */
+/* The hero's stars move off .lx-hero onto their own layer so the pinned
+   entry can stretch them into streaks with a transform-only scaleY
+   (hero/heroPin.ts) instead of repainting background-size. The layer is
+   one thin strip per lattice row (landing/StarRows.tsx), each repeating
+   the speck the matching .lx-hero tile draws — at rest (scaleY 1) the
+   field renders exactly as the tiles did. Dark only — the light hero is a
+   clean white sheet with no stars.
+
+   The backdrop under it is the same zenith → deep ramp, written as a
+   radial gradient whose ellipse is so wide that only y moves the colour:
+   pixel for pixel linear-gradient(180deg, …), but Firefox's software
+   WebRender caches a radial gradient as a texture where it shades a
+   viewport-sized linear one per pixel on every scrubbed frame. */
 .lx-hero-stars {
   display: none;
 }
 html.lx-motion-full:not(.light) .lx-hero {
-  background-image: linear-gradient(
-    180deg,
+  background-image: radial-gradient(
+    ellipse 1000000% 100% at 50% 0,
     var(--space-zenith) 0%,
     var(--space-mid) 52%,
     var(--space-deep) 100%
@@ -1179,24 +1186,48 @@ html.lx-motion-full:not(.light) .lx-hero {
 }
 html.lx-motion-full:not(.light) .lx-hero-stars {
   display: block;
-  background-image:
-    radial-gradient(1.2px 1.2px at 22px 84px, rgb(190 210 255 / 0.32) 50%, transparent 55%),
-    radial-gradient(1px 1px at 118px 31px, rgb(255 255 255 / 0.22) 50%, transparent 55%),
-    radial-gradient(1.6px 1.6px at 73px 156px, rgb(165 195 255 / 0.17) 50%, transparent 55%);
-  background-size: 210px 210px, 260px 260px, 320px 320px;
   transform-origin: 50% 18%;
 }
+/* `top` (inline) is the row's y in its lattice; the speck sits on the
+   strip's centre line. */
+.lx-hero-stars > span,
+.lx-atmo-stars > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  margin-top: -2px;
+  background-repeat: repeat-x;
+}
+/* --streak-fade is the pin's dimming, applied per strip so the stretched
+   layer never needs a group fade. */
+.lx-hero-stars > span {
+  opacity: var(--streak-fade, 1);
+}
+.lx-hero-stars-a {
+  background-image: radial-gradient(1.2px 1.2px at 22px 50%, rgb(190 210 255 / 0.32) 50%, transparent 55%);
+  background-size: 210px 100%;
+}
+.lx-hero-stars-b {
+  background-image: radial-gradient(1px 1px at 118px 50%, rgb(255 255 255 / 0.22) 50%, transparent 55%);
+  background-size: 260px 100%;
+}
+.lx-hero-stars-c {
+  background-image: radial-gradient(1.6px 1.6px at 73px 50%, rgb(165 195 255 / 0.17) 50%, transparent 55%);
+  background-size: 320px 100%;
+}
 
-/* ATMOSPHERE JOURNEY (Layer 7) — dark mode only. The fixed layer stack
-   sits as an earlier sibling of #smooth-wrapper (which ScrollSmoother
-   makes position:fixed, so tree order keeps page content painting on
-   top), and .lx-descent goes background:none while this is active (see
-   Descent.tsx). Each layer is a static gradient cross-faded purely by
-   element opacity derived from --alt — compositor work, no giant
-   gradient repaints per frame. The journey: space-black → stratosphere
-   #0b1b3a → #1a2340 → dusk ember at touchdown; star tiles thin out as
-   the atmosphere thickens. html.light never displays the stack, so the
-   dossier theme ignores --alt completely. */
+/* ATMOSPHERE JOURNEY (Layer 7) — dark mode only. The fixed stack sits as
+   an earlier sibling of #smooth-wrapper (which ScrollSmoother makes
+   position:fixed, so tree order keeps page content painting on top), and
+   .lx-descent goes background:none while this is active (see
+   Descent.tsx). Two layers over the --space-deep base: the star field
+   (stars at infinity shouldn't ride the airframe) and one tint layer
+   carrying the journey — space-black → stratosphere #0b1b3a → #1a2340 →
+   dusk ember at touchdown. Both are restyled inline by the scroll
+   runtime, and only when the altitude crosses a step
+   (landing/atmosphere.ts, startAtmosphereScrub), so neither needs
+   promoting. html.light never displays the stack. */
 .lx-atmo {
   display: none;
 }
@@ -1205,58 +1236,25 @@ html.lx-motion-full:not(.light) .lx-atmo {
   position: fixed;
   inset: 0;
   pointer-events: none;
+  /* the hero's own backdrop settles to --space-deep at the fold; basing
+     the stack on the same token keeps hero → descent one continuous
+     column */
+  background: var(--space-deep);
 }
 .lx-atmo > div {
   position: absolute;
   inset: 0;
-  /* Promotion is what actually makes the crossfade "compositor work, no
-     giant gradient repaints": a style-driven opacity change on an
-     unpromoted element repaints it, and these are four viewport-sized
-     gradients retargeted every frame --alt moves. The stack only displays
-     under html.lx-motion-full, so no other page pays the layer cost. */
-  will-change: opacity;
+  overflow: hidden;
 }
-/* the hero's own backdrop settles to --space-deep at the fold; basing the
-   stack on the same token keeps hero → descent one continuous column */
-.lx-atmo-base {
-  background: var(--space-deep);
+/* The speck tiles .lx-descent carries off the full tier, as one strip
+   per lattice row (landing/StarRows.tsx). */
+.lx-atmo-stars-a {
+  background-image: radial-gradient(1.2px 1.2px at 37px 50%, rgb(190 210 255 / 0.22) 50%, transparent 55%);
+  background-size: 240px 100%;
 }
-/* same speck tiles .lx-descent used to carry; now fixed (stars at
-   infinity shouldn't ride the airframe) and fading toward 0 with --alt */
-.lx-atmo-stars {
-  background-image:
-    radial-gradient(1.2px 1.2px at 37px 63px, rgb(190 210 255 / 0.22) 50%, transparent 55%),
-    radial-gradient(1px 1px at 141px 158px, rgb(255 255 255 / 0.14) 50%, transparent 55%);
-  background-size: 240px 240px, 300px 300px;
-  opacity: calc(1 - clamp(0, calc((var(--alt, 0) - 0.08) / 0.55), 0.96));
-}
-/* stratosphere blue arrives through the early-mid descent */
-.lx-atmo-strato {
-  background: linear-gradient(
-    180deg,
-    rgb(11 27 58 / 0.05),
-    rgb(11 27 58 / 0.16)
-  );
-  opacity: clamp(0, calc((var(--alt, 0) - 0.12) / 0.24), 1);
-}
-/* deeper mesosphere tone stacks on through the middle stages */
-.lx-atmo-meso {
-  background: linear-gradient(
-    180deg,
-    rgb(26 35 64 / 0.04),
-    rgb(26 35 64 / 0.18)
-  );
-  opacity: clamp(0, calc((var(--alt, 0) - 0.42) / 0.24), 1);
-}
-/* dusk ember rising from the ground for the final approach — the warm
-   tint under the Touchdown sheet */
-.lx-atmo-dusk {
-  background: radial-gradient(
-    120% 85% at 50% 100%,
-    rgb(var(--ember-rgb) / 0.11),
-    transparent 62%
-  );
-  opacity: clamp(0, calc((var(--alt, 0) - 0.7) / 0.24), 1);
+.lx-atmo-stars-b {
+  background-image: radial-gradient(1px 1px at 141px 50%, rgb(255 255 255 / 0.14) 50%, transparent 55%);
+  background-size: 300px 100%;
 }
 
 /*
@@ -1427,6 +1425,46 @@ html.light .notif-scroll::-webkit-scrollbar-thumb {
 .glass-inset-lite {
   background: var(--glass-inset-bg);
   border: 1px solid var(--glass-inset-border);
+}
+
+/*
+ * Firefox glass. One backdrop-filter anywhere on the page — even on a
+ * hidden tooltip — makes Firefox stop caching the star backdrop and the
+ * content apart, so every twinkle repaints every panel (see
+ * SpaceBackdrop). On Gecko the glass materials therefore take the
+ * .glass-lite recipe: the same gradient, border, highlight and shadow,
+ * composited over an opaque scrim instead of a live blur. Every other
+ * engine keeps the blur.
+ */
+html[data-engine='gecko'] .liquid-glass,
+html[data-engine='gecko'] .app-nav-glass-rail {
+  background:
+    linear-gradient(
+      180deg,
+      rgb(var(--glass-tint) / var(--glass-bg-top)),
+      rgb(var(--glass-tint) / var(--glass-bg-bottom))
+    ),
+    var(--background);
+}
+html[data-engine='gecko'] .glass-pop {
+  --glass-pop-scrim: rgb(0 0 0);
+}
+html[data-engine='gecko'].light .glass-pop {
+  --glass-pop-scrim: rgb(255 255 255);
+}
+html[data-engine='gecko'] .app-nav-topbar {
+  --nav-scrim: rgb(0 0 0);
+}
+html[data-engine='gecko'].light .app-nav-topbar {
+  --nav-scrim: rgb(255 255 255);
+}
+html[data-engine='gecko'] .liquid-glass,
+html[data-engine='gecko'] .liquid-glass-inset,
+html[data-engine='gecko'] .glass-pop,
+html[data-engine='gecko'] .app-nav-glass-rail,
+html[data-engine='gecko'] .app-nav-topbar,
+html[data-engine='gecko'] .nav-drawer-scrim {
+  backdrop-filter: none;
 }
 
 /*
@@ -4417,6 +4455,24 @@ html[data-nav-exp='0'] .app-nav-rail .nav-row[aria-expanded='true'] > .nav-tip {
   .app-nav-enter-top {
     animation: none;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Stage budget — scene roots carry data-offstage while they are off screen
+   (lib/stageVisibility.ts) and every loop under one parks. Paused, not
+   removed, so a returning scene resumes mid-loop. !important is required:
+   the scenes' animation shorthands implicitly reset play-state to running.
+   --------------------------------------------------------------------------- */
+[data-offstage] [data-plate-fx] *,
+[data-offstage] .rk-spin,
+[data-offstage] .rk-glint,
+[data-offstage] .rk-aura,
+[data-offstage] .rk-ember,
+[data-offstage] .rk-crown,
+[data-offstage] .rk-spark,
+[data-offstage] .billboard-live-dot,
+[data-offstage] .billboard-hype-marquee-track {
+  animation-play-state: paused !important;
 }
 
 /* ---------------------------------------------------------------------------

@@ -98,7 +98,8 @@ export default function SpaceBackdrop() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed inset-0 overflow-hidden z-0"
+      tabIndex={-1}
+      className="cribble-backdrop pointer-events-none fixed inset-0 overflow-hidden z-0"
     >
       {/* FAR LAYER — small, slow drift */}
       <div className="cribble-drift-far absolute inset-x-0 top-0 h-[200vh]">
@@ -135,6 +136,19 @@ export default function SpaceBackdrop() {
       )}
 
       <style jsx global>{`
+        /* Gecko repaints everything that shares a picture-cache slice with
+           a changed pixel, and a fixed layer shares its slice with the page
+           unless it is its own scroll frame. Without this the twinkle
+           re-rasterizes every panel in front of it on every frame. The
+           layer stays unscrollable: no pointer events, no tab stop, no
+           scrollbar. Slices only split while nothing on the page carries a
+           backdrop-filter (see the Gecko glass rules in globals.css). */
+        html[data-engine='gecko'] .cribble-backdrop {
+          overflow-y: auto;
+          scrollbar-width: none;
+          will-change: scroll-position;
+        }
+
         @keyframes cribble-twinkle {
           0%,
           100% {

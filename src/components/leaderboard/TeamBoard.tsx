@@ -1293,14 +1293,13 @@ function YourTeamBar({
       type="button"
       onClick={onJump}
       aria-label={`Jump to your team — @${team.username}, rank ${rank}`}
-      // blur-md, same budget note as the pilots' YouBar: this sticky bar
-      // re-samples whatever scrolls under it every frame.
-      className="block w-full text-left backdrop-blur-md"
+      // Near-opaque, no blur — same surface as the pilots' YouBar.
+      className="block w-full text-left"
       style={{
         // Same docked-row surface as the pilots' YouBar: flat accent wash,
         // 2px rail, quiet border — no glow, no gradient.
         background:
-          'linear-gradient(0deg, rgb(var(--accent-rgb) / 0.045), rgb(var(--accent-rgb) / 0.045)), rgb(var(--lb-panel-bg) / 0.88)',
+          'linear-gradient(0deg, rgb(var(--accent-rgb) / 0.045), rgb(var(--accent-rgb) / 0.045)), rgb(var(--lb-panel-bg) / 0.95)',
         border: '1px solid rgb(var(--accent-rgb) / 0.18)',
         boxShadow: 'inset 2px 0 0 rgb(var(--accent-rgb)), 0 16px 36px -20px rgb(0 0 0 / 0.5)'
       }}
@@ -1362,10 +1361,10 @@ function YourTeamBar({
 function RecruitBar() {
   return (
     <div
-      className="w-full backdrop-blur-md"
+      className="w-full"
       style={{
         background:
-          'linear-gradient(0deg, rgb(var(--lb-gold) / 0.05), rgb(var(--lb-gold) / 0.05)), rgb(var(--lb-panel-bg) / 0.88)',
+          'linear-gradient(0deg, rgb(var(--lb-gold) / 0.05), rgb(var(--lb-gold) / 0.05)), rgb(var(--lb-panel-bg) / 0.95)',
         border: '1px solid rgb(var(--lb-gold) / 0.2)',
         boxShadow: 'inset 2px 0 0 rgb(var(--lb-gold)), 0 16px 36px -20px rgb(0 0 0 / 0.5)'
       }}

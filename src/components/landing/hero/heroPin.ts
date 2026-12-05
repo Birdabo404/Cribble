@@ -9,7 +9,7 @@
 // position and zoom stay phase-locked) while the renderer's ortho zoom
 // grows the planet to well over half the viewport (via the GlobeHandle
 // scroll pose — sharp, no raster scaling) and its own dither dropout
-// erodes the raster from p = 0.6. Meanwhile the star tiles stretch into
+// erodes the raster from p = 0.6. Meanwhile the star field stretches into
 // streaks (transform-based scaleY on the dedicated .lx-hero-stars layer —
 // no background-size repaints), the manifest exits — numeral and serif as
 // SplitText masked lines, tower rows staggered top→bottom, rail/footer/
@@ -52,6 +52,7 @@ export function createHeroPin(
   let stageEl: HTMLElement | null = null
   let splits: SplitTextInstance[] = []
   let willChangeTargets: HTMLElement[] = []
+  let starsEl: HTMLElement | null = null
 
   // Instrument Serif loads with preload: false, so the tagline's line
   // breaks aren't final until fonts resolve. The exit splits live inside a
@@ -83,6 +84,7 @@ export function createHeroPin(
     const { gsap, ScrollTrigger, SplitText } = motion
 
     const stars = hero.querySelector<HTMLElement>('.lx-hero-stars')
+    starsEl = stars
     const horizon = hero.querySelector<HTMLElement>('.lx-horizon')
     const copyBlocks = Array.from(
       hero.querySelectorAll<HTMLElement>('.lx-hero-exit')
@@ -175,7 +177,6 @@ export function createHeroPin(
     const taglineLines = splitLines('.lx-hero-tagline')
 
     willChangeTargets = [
-      ...(stars ? [stars] : []),
       ...(horizon ? [horizon] : []),
       ...copyBlocks,
       ...rows,
@@ -204,6 +205,10 @@ export function createHeroPin(
           willChangeTargets.forEach((el) => {
             el.style.willChange = value
           })
+          // Transform only for the star layer: its strips fade one by one
+          // (--streak-fade), and a promoted opacity on the layer itself
+          // would have the whole stretched group composited every frame.
+          if (stars) stars.style.willChange = self.isActive ? 'transform' : ''
         },
         // Layout moved under the pin (resize, font swap, pin-spacer math):
         // re-measure the drift geometry against the fresh rects.
@@ -298,13 +303,13 @@ export function createHeroPin(
     gsap.ticker.add(tickPose)
 
     // Star streak: the dedicated star layer stretches vertically —
-    // transform-only, no background repaints (the plan's --streak
-    // background-size route was the fallback; this is the cheap path).
+    // transform-only, no background repaints — while its strips dim
+    // through the inherited --streak-fade (see StarRows.tsx).
     if (stars) {
       timeline.fromTo(
         stars,
-        { scaleY: 1, transformOrigin: '50% 18%' },
-        { scaleY: 2.6, opacity: 0.8, duration: 1, ease: 'power1.in' },
+        { scaleY: 1, transformOrigin: '50% 18%', '--streak-fade': 1 },
+        { scaleY: 2.6, '--streak-fade': 0.8, duration: 1, ease: 'power1.in' },
         0
       )
     }
@@ -465,5 +470,9 @@ export function createHeroPin(
       el.style.willChange = ''
     })
     willChangeTargets = []
+    if (starsEl) {
+      starsEl.style.willChange = ''
+      starsEl = null
+    }
   }
 }

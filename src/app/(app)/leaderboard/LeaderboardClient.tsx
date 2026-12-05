@@ -26,6 +26,7 @@ import {
 } from 'react'
 import { fetchMe as requestMe } from '@/lib/client/fetchMe'
 import { prefersReducedMotion } from '@/lib/motion'
+import { observeOffstage } from '@/lib/stageVisibility'
 import { countdownTo, type SeasonState } from '@/lib/season'
 import AnimatedCounter from '@/components/AnimatedCounter'
 import {
@@ -374,9 +375,20 @@ function LeaderboardArena() {
     prevTops.current = next
   }, [paged])
 
+  // Rows park their plate and regalia loops while they are off screen
+  // (the [data-offstage] rule in globals.css). No wake margin: a parked
+  // scene resumes mid-loop, and every plated row left running is repaint
+  // work behind the fold.
+  const rowStage = useRef(new Map<number, () => void>())
   const setRowRef = useCallback((id: number, el: HTMLLIElement | null) => {
-    if (el) rowRefs.current.set(id, el)
-    else rowRefs.current.delete(id)
+    rowStage.current.get(id)?.()
+    rowStage.current.delete(id)
+    if (el) {
+      rowRefs.current.set(id, el)
+      rowStage.current.set(id, observeOffstage(el, '0px'))
+    } else {
+      rowRefs.current.delete(id)
+    }
   }, [])
 
   // ---- profile card wiring --------------------------------------------
@@ -1379,6 +1391,7 @@ function Row({
   return (
     <li
       ref={(el) => setRef(user.userId, el)}
+      data-offstage=""
       className={`lb4-row-in relative border-b border-[rgb(var(--lb-panel-edge)/0.05)] last:border-b-0 ${
         plated ? 'lb4-plated' : ''
       } ${stock ? 'lb4-stock' : ''} ${flash ? 'lb4-row-flash' : ''}`}
@@ -1710,9 +1723,9 @@ function YouBar({
       type="button"
       onClick={() => onSelect(me)}
       aria-label="Open your profile card"
-      // blur-md, not xl: this sticky bar re-samples whatever scrolls under
-      // it every frame, so the kernel size directly prices every scroll.
-      className="block w-full text-left backdrop-blur-md"
+      // Near-opaque, no blur (same as AiDock): a blurred sticky bar
+      // re-samples whatever scrolls under it every frame.
+      className="block w-full text-left"
       style={{
         // A docked HUD strip of your own row, on a translucent arena panel.
         // It keeps the flat accent wash and 2px rail even though the table
@@ -1720,7 +1733,7 @@ function YouBar({
         // wayfinding chrome, not a row, so the accent lives here and in the
         // row's text (name, YOU tag), never in row paint.
         background:
-          'linear-gradient(0deg, rgb(var(--accent-rgb) / 0.045), rgb(var(--accent-rgb) / 0.045)), rgb(var(--lb-panel-bg) / 0.88)',
+          'linear-gradient(0deg, rgb(var(--accent-rgb) / 0.045), rgb(var(--accent-rgb) / 0.045)), rgb(var(--lb-panel-bg) / 0.95)',
         border: '1px solid rgb(var(--accent-rgb) / 0.18)',
         boxShadow: 'inset 2px 0 0 rgb(var(--accent-rgb)), 0 16px 36px -20px rgb(0 0 0 / 0.5)'
       }}
@@ -1834,10 +1847,10 @@ function CutNote({ cut, me }: { cut: StandingsCut; me: LeaderRow }) {
   }
   return (
     <div
-      className="px-4 py-3 text-[10px] tracking-[0.22em] text-zinc-400 backdrop-blur-md md:px-5"
+      className="px-4 py-3 text-[10px] tracking-[0.22em] text-zinc-400 md:px-5"
       style={{
         background:
-          'linear-gradient(0deg, rgb(var(--accent-rgb) / 0.045), rgb(var(--accent-rgb) / 0.045)), rgb(var(--lb-panel-bg) / 0.88)',
+          'linear-gradient(0deg, rgb(var(--accent-rgb) / 0.045), rgb(var(--accent-rgb) / 0.045)), rgb(var(--lb-panel-bg) / 0.95)',
         border: '1px solid rgb(var(--accent-rgb) / 0.18)',
         boxShadow: 'inset 2px 0 0 rgb(var(--accent-rgb)), 0 16px 36px -20px rgb(0 0 0 / 0.5)'
       }}

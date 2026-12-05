@@ -25,6 +25,8 @@ export const MOTION_KEY = 'cribble.motion'
  * so the CSS-driven content inset (padding for the rail / top bar) is
  * correct on load — no layout flash while React boots. Also seeds the
  * reduce-motion attribute so the global animation kill-switch applies
- * before anything animates.
+ * before anything animates, and stamps data-engine="gecko" on Firefox
+ * and its forks so the few Gecko-only paint fallbacks apply from the
+ * first frame (same predicate as isGeckoUserAgent in lib/browserEngine).
  */
-export const NAV_BOOT_SCRIPT = `(function(){var d=document.documentElement,p=null,e=null,m=null;try{p=localStorage.getItem('${NAV_POSITION_KEY}');e=localStorage.getItem('${NAV_EXPANDED_KEY}');m=localStorage.getItem('${MOTION_KEY}')}catch(_){}d.dataset.navPos=p==='left'||p==='top'?p:'${NAV_POSITION_DEFAULT}';d.dataset.navExp=e==='1'?'1':'0';if(m==='reduced')d.dataset.motion='reduced'})()`
+export const NAV_BOOT_SCRIPT = `(function(){var d=document.documentElement,p=null,e=null,m=null,u=navigator.userAgent;try{p=localStorage.getItem('${NAV_POSITION_KEY}');e=localStorage.getItem('${NAV_EXPANDED_KEY}');m=localStorage.getItem('${MOTION_KEY}')}catch(_){}d.dataset.navPos=p==='left'||p==='top'?p:'${NAV_POSITION_DEFAULT}';d.dataset.navExp=e==='1'?'1':'0';if(m==='reduced')d.dataset.motion='reduced';if(/Gecko\\/\\d/.test(u)&&!/like Gecko/i.test(u))d.dataset.engine='gecko'})()`
