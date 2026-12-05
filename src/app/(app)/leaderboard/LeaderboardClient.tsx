@@ -69,7 +69,6 @@ import { PlayerCard, type ChaseInfo } from '@/components/leaderboard/PlayerCard'
 import { RankAvatar } from '@/components/leaderboard/RankRegalia'
 import { TeamBoard } from '@/components/leaderboard/TeamBoard'
 import { TokenBoard, type BurnSource } from '@/components/leaderboard/TokenBoard'
-import { VisitorTicker } from '@/components/leaderboard/VisitorTicker'
 import { useSettingsModal } from '@/components/settings/SettingsModalContext'
 import { medalA, medalFor, medalGlow, type LeaderRow } from '@/components/leaderboard/types'
 import { TeamMiniLogo } from '@/components/premium/TeamMiniLogo'
@@ -463,7 +462,7 @@ function LeaderboardArena() {
         {/* ---------- title lockup ---------- */}
         {/* The lockup's entrance is a one-shot GSAP timeline inside
             HeroTitle (rules draw, letters slam) instead of the CSS
-            lb4-reveal — the ticker below keeps the CSS cascade. */}
+            lb4-reveal. */}
         <header className="relative mt-3 flex flex-col items-center">
           <HeroTitle
             eyebrow={
@@ -476,12 +475,9 @@ function LeaderboardArena() {
                     : 'GLOBAL'
             }
           />
-          <div className="lb4-reveal" style={{ ['--rv' as string]: '60ms' }}>
-            <VisitorTicker />
-          </div>
         </header>
 
-        <main className="mt-8 space-y-5">
+        <main className="mt-7 space-y-5 sm:mt-8">
           {/* ---------- CRT attract mode ---------- */}
           {isStandings && (
             <section className="lb4-reveal" style={{ ['--rv' as string]: '90ms' }}>
@@ -1091,6 +1087,36 @@ function LeaderboardArena() {
    spans — previously the heartbeat re-rendered the entire arena (podium,
    all rows, stat bar) every single second. */
 
+const STAT_LABEL_CLS =
+  'flex items-center justify-center gap-1 whitespace-nowrap text-[10px] leading-tight tracking-[0.06em] text-zinc-300 sm:gap-1.5 sm:text-[11px] sm:tracking-[0.14em] md:tracking-[0.05em] lg:tracking-[0.16em]'
+
+const STAT_VALUE_CLS =
+  'mt-3 max-w-full text-[clamp(16px,4.6vw,20px)] leading-none tabular-nums [font-family:var(--font-pixel)] lg:text-[22px] xl:text-[24px]'
+
+function CountdownSegment({ value, suffix }: { value: number; suffix: string }) {
+  return (
+    <span className="inline-flex items-baseline">
+      <span key={value} className="lb4-tick" suppressHydrationWarning>
+        {value.toString().padStart(2, '0')}
+      </span>
+      <span className="ml-0.5 font-mono text-[10px] font-medium leading-none text-zinc-400 sm:text-[11px]">
+        {suffix}
+      </span>
+    </span>
+  )
+}
+
+function CountdownSep({ className = '' }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`ml-1.5 mr-1 self-center font-mono text-[15px] leading-none text-zinc-400 lg:text-[16px] xl:ml-2 xl:mr-1.5 xl:text-[18px] ${className}`}
+    >
+      :
+    </span>
+  )
+}
+
 function SeasonCountdown({ state }: { state: SeasonState | null }) {
   // Active season counts down to its lock; intermission counts down to the
   // next launch. The tick that flips the phase runs every 15 minutes, so a
@@ -1124,38 +1150,33 @@ function SeasonCountdown({ state }: { state: SeasonState | null }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px] tracking-[0.16em] sm:tracking-[0.28em] text-zinc-400">
-        <IconHourglass size={11} className="text-zinc-500" />
+      <div className={STAT_LABEL_CLS}>
+        <IconHourglass size={13} className="shrink-0 text-zinc-400" />
         {label}
       </div>
       {!state || !target ? (
-        <div className="mt-2.5 max-w-full text-[clamp(11px,2.6vw,16px)] text-rose-400 [font-family:var(--font-pixel)]">
+        <div className={`${STAT_VALUE_CLS} text-rose-400`}>
           {state ? 'ENDED' : '——'}
         </div>
       ) : countdown?.ended ? (
-        <div className="mt-2.5 max-w-full text-[clamp(11px,2.6vw,16px)] text-amber-300 [font-family:var(--font-pixel)]">
+        <div className={`${STAT_VALUE_CLS} text-amber-300`}>
           {state.phase === 'active' ? 'CLOSING' : 'LAUNCHING'}
         </div>
       ) : countdown ? (
-        <div className="mt-2.5 flex max-w-full flex-wrap items-baseline justify-center text-xs text-zinc-50 tabular-nums [font-family:var(--font-pixel)]">
-          {(
-            [
-              { v: countdown.d, sfx: 'D' },
-              { v: countdown.h, sfx: 'H' },
-              { v: countdown.m, sfx: 'M' },
-              { v: countdown.s, sfx: 'S' }
-            ] as const
-          ).map((seg, i) => (
-            <span key={seg.sfx} className="flex items-baseline">
-              <span key={seg.v} className="lb4-tick" suppressHydrationWarning>
-                {seg.v.toString().padStart(2, '0')}
-              </span>
-              <span className="ml-0.5 font-mono text-[9px] tracking-[0.2em] text-zinc-500">
-                {seg.sfx}
-              </span>
-              {i < 3 && <span className="mx-1 text-xs text-zinc-700">:</span>}
-            </span>
-          ))}
+        <div
+          className={`${STAT_VALUE_CLS} flex flex-col items-center gap-y-1.5 text-zinc-50 lg:flex-row lg:items-baseline lg:justify-center`}
+        >
+          <span className="inline-flex items-baseline whitespace-nowrap">
+            <CountdownSegment value={countdown.d} suffix="D" />
+            <CountdownSep />
+            <CountdownSegment value={countdown.h} suffix="H" />
+          </span>
+          <CountdownSep className="hidden lg:inline" />
+          <span className="inline-flex items-baseline whitespace-nowrap">
+            <CountdownSegment value={countdown.m} suffix="M" />
+            <CountdownSep />
+            <CountdownSegment value={countdown.s} suffix="S" />
+          </span>
         </div>
       ) : null}
     </>
@@ -1232,39 +1253,42 @@ function StatBar({
     return 'border-t border-l border-[rgb(var(--lb-panel-edge)/0.08)] md:border-t-0'
   }
 
+  const cellCls =
+    'flex min-w-0 flex-col items-center overflow-hidden px-2.5 py-4 text-center sm:px-3.5 sm:py-5'
+
   return (
-    <div className="lb-panel grid grid-cols-2 overflow-hidden md:grid-cols-4">
+    <div className="lb-panel grid grid-cols-2 overflow-hidden md:grid-cols-4 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,0.88fr)_minmax(0,0.98fr)_minmax(0,1.26fr)]">
       {/* players */}
-      <div className={`flex min-w-0 flex-col items-center overflow-hidden px-3.5 py-3.5 text-center sm:px-4 sm:py-4 ${divCls(0)}`}>
-        <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px] tracking-[0.16em] sm:tracking-[0.28em] text-zinc-400">
-          <IconUsers size={11} className="text-zinc-500" />
+      <div className={`${cellCls} ${divCls(0)}`}>
+        <div className={STAT_LABEL_CLS}>
+          <IconUsers size={13} className="shrink-0 text-zinc-400" />
           PLAYERS
         </div>
-        <div className="mt-2.5 max-w-full text-[clamp(11px,2.6vw,16px)] text-zinc-50 tabular-nums [font-family:var(--font-pixel)]">
+        <div className={`${STAT_VALUE_CLS} text-zinc-50`}>
           <AnimatedCounter value={totalPlayers} duration={1100} formatter={(v) => formatNumber(Math.round(v))} />
         </div>
       </div>
 
       {/* online */}
-      <div className={`flex min-w-0 flex-col items-center overflow-hidden px-3.5 py-3.5 text-center sm:px-4 sm:py-4 ${divCls(1)}`}>
-        <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px] tracking-[0.16em] sm:tracking-[0.28em] text-zinc-400">
-          <IconPulse size={11} className="text-zinc-500" />
+      <div className={`${cellCls} ${divCls(1)}`}>
+        <div className={STAT_LABEL_CLS}>
+          <IconPulse size={13} className="shrink-0 text-zinc-400" />
           PLAYING NOW
         </div>
-        <div className="mt-2.5 flex max-w-full items-center justify-center gap-2 text-[clamp(11px,2.6vw,16px)] text-zinc-50 tabular-nums [font-family:var(--font-pixel)]">
+        <div className={`${STAT_VALUE_CLS} flex items-center justify-center gap-2.5 text-zinc-50`}>
           <AnimatedCounter value={activePlayers} duration={1100} formatter={(v) => formatNumber(Math.round(v))} />
-          <span className="lb4-live-dot h-1.5 w-1.5 rounded-full" />
+          <span className="lb4-live-dot h-2 w-2 shrink-0 rounded-full" />
         </div>
       </div>
 
       {/* top score — gold, with the holder's callsign */}
-      <div className={`flex min-w-0 flex-col items-center overflow-hidden px-3.5 py-3.5 text-center sm:px-4 sm:py-4 ${divCls(2)}`}>
-        <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px] tracking-[0.16em] sm:tracking-[0.28em] text-zinc-400">
-          <IconTrophy size={11} className="text-[rgb(var(--lb-gold)/0.8)]" />
+      <div className={`${cellCls} ${divCls(2)}`}>
+        <div className={STAT_LABEL_CLS}>
+          <IconTrophy size={13} className="shrink-0 text-[rgb(var(--lb-gold)/0.85)]" />
           TOP SCORE
         </div>
         <div
-          className="mt-2.5 max-w-full text-[clamp(11px,2.6vw,16px)] tabular-nums [font-family:var(--font-pixel)]"
+          className={STAT_VALUE_CLS}
           style={{
             color: 'rgb(var(--lb-score))',
             textShadow: '0 0 14px rgb(var(--lb-score) / calc(0.4 * var(--lb-glow, 1)))'
@@ -1273,14 +1297,14 @@ function StatBar({
           <AnimatedCounter value={topScore} duration={1100} formatter={(v) => formatCompact(Math.round(v))} />
         </div>
         {leaderName && (
-          <div className="mt-1 max-w-full truncate text-[9px] tracking-[0.2em] text-zinc-500">
-            held by <span className="text-zinc-300">@{leaderName}</span>
+          <div className="mt-2 max-w-full truncate text-[11px] leading-tight tracking-[0.06em] text-zinc-400">
+            held by <span className="text-zinc-200">@{leaderName}</span>
           </div>
         )}
       </div>
 
       {/* season countdown — self-ticking */}
-      <div className={`flex min-w-0 flex-col items-center overflow-hidden px-3.5 py-3.5 text-center sm:px-4 sm:py-4 ${divCls(3)}`}>
+      <div className={`${cellCls} ${divCls(3)}`}>
         <SeasonCountdown state={season} />
       </div>
     </div>
