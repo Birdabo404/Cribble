@@ -62,8 +62,8 @@ const profile: PublicProfile = {
   activity: {
     windowDays: 91,
     days: [
-      { date: '2026-09-01', activeMs: 4_000 },
-      { date: '2026-09-02', activeMs: 5_000 }
+      { date: '2026-09-01', score: 120 },
+      { date: '2026-09-02', score: 340 }
     ]
   },
   isPrivate: true,

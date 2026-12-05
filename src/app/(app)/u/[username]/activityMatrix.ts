@@ -6,16 +6,13 @@
 // (this file is not activityGrid.ts because that name and the component's
 // differ only in case — a collision on case-insensitive filesystems).
 //
-// Days are UTC because the rollup (lib/userStats computeUserStatsRollup)
-// buckets by UTC date key — local-midnight math would shift every dot a
-// day for anyone east of UTC. A cell is active when the extension
-// recorded focus time or the CLI recorded token usage. The 1–4 scale is
-// computed separately for each signal (same quartile function) and the
-// cell takes the brighter of the two, so a token-only day lights up
-// and a busy focus day keeps the level its focus time earned. Focus
-// milliseconds stay the extension total.
+// Days are UTC because the feed (lib/activityServer fetchDailyActivity,
+// shared with the dashboard's activity card) buckets by UTC date key —
+// local-midnight math would shift every dot a day for anyone east of
+// UTC. A cell is active when its day scored, exactly the days the
+// dashboard lights; the 1–4 level is the score's quartile in the window.
 
-import type { ActivityDay } from '@/lib/userStats'
+import type { ActivityDay } from '@/lib/activity'
 
 export const GRID_WEEKS = 13
 export const GRID_DAYS = 7
@@ -28,10 +25,8 @@ export type GridLevel = 0 | 1 | 2 | 3 | 4
 export interface GridCell {
   /** UTC date key, 'YYYY-MM-DD'. */
   date: string
-  /** 0 for future cells and for days with no extension focus time. */
-  activeMs: number
-  /** 0 for future cells and for days with no CLI token usage. */
-  tokens: number
+  /** The day's score; 0 for future and idle days. */
+  score: number
   level: GridLevel
   /** After today (UTC) — rendered as a vacant slot, never counted. */
   future: boolean
@@ -40,11 +35,9 @@ export interface GridCell {
 export interface ActivityGrid {
   /** GRID_WEEKS columns, oldest first; each GRID_DAYS cells Sun..Sat. */
   weeks: GridCell[][]
-  /** Busiest non-future day in the window; 0 when idle. */
-  maxMs: number
-  /** Consecutive UTC days with either signal, ending today or yesterday. */
+  /** Consecutive UTC days with a score, ending today or yesterday. */
   currentStreak: number
-  /** Non-future days in the window with focus time or token usage. */
+  /** Non-future days in the window with a score. */
   activeDays: number
 }
 
@@ -72,26 +65,26 @@ const dateKey = (ms: number): string => new Date(ms).toISOString().split('T')[0]
  * to a plain fraction of the max (one busy day reads as 4, a half-as-busy
  * day as 2) — small windows still get contrast instead of a flat row.
  */
-function levelScale(values: number[]): (ms: number) => GridLevel {
+function levelScale(values: number[]): (value: number) => GridLevel {
   const sorted = [...values].sort((a, b) => a - b)
   const distinct = new Set(sorted).size
   if (sorted.length === 0) return () => 0
   if (distinct < 4) {
     const max = sorted[sorted.length - 1]
-    return (ms) => {
-      if (ms <= 0) return 0
-      return Math.min(4, Math.max(1, Math.ceil((ms / max) * 4))) as GridLevel
+    return (value) => {
+      if (value <= 0) return 0
+      return Math.min(4, Math.max(1, Math.ceil((value / max) * 4))) as GridLevel
     }
   }
   const n = sorted.length
-  return (ms) => {
-    if (ms <= 0) return 0
-    // Rank = count of values strictly below ms (lower bound).
+  return (value) => {
+    if (value <= 0) return 0
+    // Rank = count of values strictly below value (lower bound).
     let lo = 0
     let hi = n
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      if (sorted[mid] < ms) lo = mid + 1
+      if (sorted[mid] < value) lo = mid + 1
       else hi = mid
     }
     return Math.min(4, 1 + Math.floor((lo / n) * 4)) as GridLevel
@@ -121,62 +114,40 @@ export function buildActivityGrid(days: ActivityDay[], now: Date): ActivityGrid 
   const lastWeekStart = todayMs - new Date(todayMs).getUTCDay() * DAY_MS
   const firstMs = lastWeekStart - (GRID_WEEKS - 1) * GRID_DAYS * DAY_MS
 
-  const msByDate = new Map<string, number>()
-  const tokensByDate = new Map<string, number>()
+  const scoreByDate = new Map<string, number>()
   for (const day of days) {
-    if (day.activeMs > 0) {
-      msByDate.set(day.date, (msByDate.get(day.date) ?? 0) + day.activeMs)
-    }
-    const tokens = day.tokens ?? 0
-    if (tokens > 0) {
-      tokensByDate.set(day.date, (tokensByDate.get(day.date) ?? 0) + tokens)
+    if (day.score > 0) {
+      scoreByDate.set(day.date, (scoreByDate.get(day.date) ?? 0) + day.score)
     }
   }
 
-  // Window values feed the two level scales; the streak sees every day
-  // handed in (the rollup already caps the list, and a streak older than
-  // the grid is still a streak). activeDays counts either signal.
-  const windowMs: number[] = []
-  const windowTokens: number[] = []
-  let activeDays = 0
+  // Window scores feed the level scale; the streak sees every day handed
+  // in (a streak older than the grid is still a streak).
+  const windowScores: number[] = []
   for (let i = 0; i < GRID_WEEKS * GRID_DAYS; i++) {
     const key = dateKey(firstMs + i * DAY_MS)
     if (key > todayKey) break
-    const ms = msByDate.get(key) ?? 0
-    const tokens = tokensByDate.get(key) ?? 0
-    if (ms > 0) windowMs.push(ms)
-    if (tokens > 0) windowTokens.push(tokens)
-    if (ms > 0 || tokens > 0) activeDays += 1
+    const score = scoreByDate.get(key) ?? 0
+    if (score > 0) windowScores.push(score)
   }
-  const msLevel = levelScale(windowMs)
-  const tokenLevel = levelScale(windowTokens)
-
-  const active = new Set<string>()
-  for (const [date, ms] of msByDate) if (ms > 0) active.add(date)
-  for (const [date, tokens] of tokensByDate) if (tokens > 0) active.add(date)
+  const level = levelScale(windowScores)
 
   const weeks: GridCell[][] = []
   for (let w = 0; w < GRID_WEEKS; w++) {
     const week: GridCell[] = []
     for (let d = 0; d < GRID_DAYS; d++) {
-      const ms = firstMs + (w * GRID_DAYS + d) * DAY_MS
-      const date = dateKey(ms)
+      const date = dateKey(firstMs + (w * GRID_DAYS + d) * DAY_MS)
       const future = date > todayKey
-      const activeMs = future ? 0 : msByDate.get(date) ?? 0
-      const tokens = future ? 0 : tokensByDate.get(date) ?? 0
-      const level = (
-        future ? 0 : Math.max(msLevel(activeMs), tokenLevel(tokens))
-      ) as GridLevel
-      week.push({ date, activeMs, tokens, level, future })
+      const score = future ? 0 : scoreByDate.get(date) ?? 0
+      week.push({ date, score, level: level(score), future })
     }
     weeks.push(week)
   }
 
   return {
     weeks,
-    maxMs: windowMs.length ? Math.max(...windowMs) : 0,
-    currentStreak: streakEnding(active, todayMs),
-    activeDays
+    currentStreak: streakEnding(new Set(scoreByDate.keys()), todayMs),
+    activeDays: windowScores.length
   }
 }
 

@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildActivityGrid, flattenChronological } from '@/app/(app)/u/[username]/activityMatrix'
+import { buildActivityPunchCard } from './activityHeatmap'
 import { scoreFromEvents, type ScoreEventWithTimestamp } from './scoring'
 
 const { identityColumnMock } = vi.hoisted(() => ({ identityColumnMock: vi.fn() }))
@@ -203,5 +205,47 @@ describe('fetchDailyActivity', () => {
       { date: '2026-12-03', score: 0 }
     ])
     warnSpy.mockRestore()
+  })
+})
+
+describe('dashboard and profile parity', () => {
+  it('the profile grid lights exactly the days the dashboard punch card lights', async () => {
+    const DAY_MS = 86_400_000
+    const events: ScoreEventWithTimestamp[] = []
+    for (let i = 0; i < 200; i++) {
+      const day = new Date(Date.parse('2026-12-03T00:00:00.000Z') - i * DAY_MS)
+      const at = (hour: number) => new Date(day.getTime() + hour * 3_600_000).toISOString()
+      if (i % 3 === 0) events.push(heartbeat(at(9), 30_000 + i * 1_000))
+      else if (i % 7 === 1) events.push(visit(at(14)))
+      else if (i % 11 === 2) events.push(heartbeat(at(23.9), 400))
+    }
+    const { client } = eventsClient(events)
+
+    // Dashboard: /api/user/activity?days=365 -> ActivityCard punch card.
+    const dashboardActivity = await fetchDailyActivity(client, 7, 365, NOW)
+    const dashboardLit = new Set(
+      buildActivityPunchCard(dashboardActivity!, NOW)
+        .months.flatMap((m) => m.cells)
+        .filter((c) => !c.isFuture && c.score > 0)
+        .map((c) => c.dateKey)
+    )
+
+    // Profile: loadPublicProfile's 91-day read -> RECORD pane grid.
+    const profileActivity = await fetchDailyActivity(client, 7, 91, NOW)
+    const grid = buildActivityGrid(
+      profileActivity!.filter((d) => d.score > 0),
+      NOW
+    )
+    const gridCells = flattenChronological(grid).filter((c) => !c.future)
+
+    expect(gridCells.length).toBeGreaterThan(80)
+    for (const cell of gridCells) {
+      expect({ date: cell.date, lit: cell.level > 0 }).toEqual({
+        date: cell.date,
+        lit: dashboardLit.has(cell.date)
+      })
+    }
+    expect(grid.activeDays).toBe(gridCells.filter((c) => dashboardLit.has(c.date)).length)
+    expect(grid.activeDays).toBeGreaterThan(30)
   })
 })

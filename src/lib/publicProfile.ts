@@ -15,6 +15,8 @@ import {
   type AchievementIcon,
   type AchievementRarity
 } from '@/lib/achievements'
+import type { ActivityDay } from '@/lib/activity'
+import { fetchDailyActivity } from '@/lib/activityServer'
 import { parseBannerFrame, type BannerFrame } from '@/lib/bannerFrame'
 import { loadCards, staleUrls, toHangarCards } from '@/lib/hangar/cards'
 import { cleanPins } from '@/lib/hangar/normalize'
@@ -33,12 +35,14 @@ import {
 import { createServiceClient } from '@/lib/supabaseServer'
 import { getAffiliatedTeamsBatch } from '@/lib/teams'
 import {
-  ACTIVITY_WINDOW_DAYS,
   ensureUserStatsRollup,
   USER_STATS_ROLLUP_SELECT,
-  type ActivityDay,
   type UserStatsRollupColumns
 } from '@/lib/userStats'
+
+/** The RECORD pane's activity grid spans 13 weeks; its first cell is at
+ *  most 90 days before today, so 91 UTC days cover every past cell. */
+export const PROFILE_ACTIVITY_DAYS = 91
 
 /** Handle validation shared by the /api/profile/[username] route and the
  *  /u/[username] server page — one regex so a URL either resolves on both
@@ -163,11 +167,10 @@ export interface PublicProfile {
    *  deduplicated by the aggregate RPC. Never a ranking input. */
   topAgents: PublicProfileAgent[]
   badges: PublicProfileBadge[]
-  /** ACTIVITY GRID feed: per-UTC-day extension focus ms, plus agent
-   *  token totals on days the CLI synced, for the last windowDays
-   *  (only days with either signal, ascending). Straight off the
-   *  user_scores rollup. Gated like topTools/badges. */
-  activity: { windowDays: typeof ACTIVITY_WINDOW_DAYS; days: ActivityDay[] }
+  /** ACTIVITY GRID feed: per-UTC-day scores for the last windowDays from
+   *  the same read as the dashboard's activity card (only days with a
+   *  score, ascending). Gated like topTools/badges. */
+  activity: { windowDays: typeof PROFILE_ACTIVITY_DAYS; days: ActivityDay[] }
   /** Account is in private mode (owner opted in via profile settings). */
   isPrivate: boolean
   /** True when the current viewer cannot see the gated sections
@@ -324,10 +327,11 @@ export async function loadPublicProfile(
   const pins = cleanPins((row.metadata ?? {}).pins)
 
   // Rank + movement, unlocked badges, this player's stats rollup, their
-  // owned plates, their team affiliation and their hangar cards — all
-  // in parallel. The rollup reads straight off the already-fetched
-  // user_scores columns; only a row that predates migration 036
-  // (stats_updated_at NULL) pays a one-time events backfill here.
+  // owned plates, their team affiliation, their hangar cards and their
+  // activity window — all in parallel. The rollup reads straight off the
+  // already-fetched user_scores columns; only a row that predates
+  // migration 036 (stats_updated_at NULL) pays a one-time events
+  // backfill here.
   const [
     rankRes,
     snapshotRes,
@@ -336,7 +340,8 @@ export async function loadPublicProfile(
     ownedPlateIds,
     affiliatedTeams,
     agentsRes,
-    cardSet
+    cardSet,
+    activityDays
   ] =
     await Promise.all([
       totalScore > 0
@@ -359,7 +364,8 @@ export async function loadPublicProfile(
       getOwnedPlateIds(supabase, row.id),
       getAffiliatedTeamsBatch(supabase, [row.id]),
       supabase.rpc('agent_profile_agents', { p_user_id: row.id }),
-      loadCards(supabase, pins)
+      loadCards(supabase, pins),
+      fetchDailyActivity(supabase, row.id, PROFILE_ACTIVITY_DAYS)
     ])
 
   const rank =
@@ -524,8 +530,8 @@ export async function loadPublicProfile(
       topAgents,
       badges,
       activity: {
-        windowDays: ACTIVITY_WINDOW_DAYS,
-        days: rollup?.activityDays ?? []
+        windowDays: PROFILE_ACTIVITY_DAYS,
+        days: (activityDays ?? []).filter((day) => day.score > 0)
       },
       isPrivate: readAccountIsPrivate(meta),
       restricted: false
