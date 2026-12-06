@@ -159,6 +159,8 @@ export function CursorBoard({
   onWindowChange,
   toolbar,
   sourceToggle,
+  crtToggle,
+  crtShown = true,
   linkedStamp = null,
   onOptInOpenChange,
   onFeed
@@ -169,6 +171,8 @@ export function CursorBoard({
    *  toolbar row (GLOBAL's pattern). */
   toolbar?: React.ReactNode
   sourceToggle: React.ReactNode
+  crtToggle?: React.ReactNode
+  crtShown?: boolean
   /** Bumped when the viewer links a cursor.com profile elsewhere on the
    *  page (the coin-up prompt) — refetches rows + viewer link state so a
    *  board mounted with stale "unlinked" state catches up. */
@@ -474,9 +478,9 @@ export function CursorBoard({
         </section>
 
         {/* The one toolbar row (GLOBAL's pattern): the page's board tabs on
-            the left; fuel, window, refresh and JOIN ride the right side,
+            the left; fuel, window, refresh, TV and JOIN ride the right side,
             and under sm every group flows left with the same gap. */}
-        <div className="bb-bar bb-reveal" style={{ ['--rv' as string]: '140ms' }}>
+        <div className="bb-bar bb-reveal" style={{ ['--rv' as string]: crtShown ? '140ms' : '90ms' }}>
           {toolbar}
 
           <div className="bb-bar-tools">
@@ -506,6 +510,8 @@ export function CursorBoard({
                 {refreshing ? 'SYNCING' : 'REFRESH'}
               </button>
             </div>
+
+            {crtToggle}
 
             {canJoin && (
               <div className="bb-seg">

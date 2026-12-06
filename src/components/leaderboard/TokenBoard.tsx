@@ -41,8 +41,10 @@ import {
   type BurnSource
 } from '@/components/leaderboard/burnSource'
 import { CrtBurn, type BurnFeed, type BurnSelection } from '@/components/leaderboard/CrtBurn'
+import { CrtToggle } from '@/components/leaderboard/CrtToggle'
 import { cursorProfileUrl } from '@/components/leaderboard/crtFeeds'
 import { CursorBoard } from '@/components/leaderboard/CursorBoard'
+import { useCrtHidden } from '@/components/leaderboard/useCrtHidden'
 import { leaderboardScrollTo } from '@/components/leaderboard/LeaderboardScrollRuntime'
 import {
   STAT_BAR_GRID_CLS,
@@ -288,6 +290,8 @@ export function TokenBoard({
     }
   }, [])
 
+  const { hidden: crtHidden, showCrt, toggle: toggleCrtHidden } = useCrtHidden()
+
   const sourceToggle = (
     <BurnSeg
       items={SOURCES}
@@ -297,23 +301,27 @@ export function TokenBoard({
     />
   )
 
+  const crtToggle = <CrtToggle hidden={crtHidden} onToggle={toggleCrtHidden} />
+
   return (
     <>
       {/* ---------- CRT burn mode: the tube above the board, like GLOBAL ---------- */}
       {/* Reveal cascade mirrors GLOBAL's (CRT → stat strip → toolbar row →
           list): 40ms here, then the child board's GSAP chrome mount for
           its two slabs with the CSS toolbar reveal at 140ms between. */}
-      <section className="lb4-reveal" style={{ ['--rv' as string]: '40ms' }}>
-        <CrtBurn
-          source={source}
-          feed={feed}
-          windowId={windowId}
-          // A failed fetch is a dead channel (NO CARRIER), not a slow one.
-          loading={feed === null && !feedFailed}
-          frozen={frozen || selectedUserId !== null || joinOpen}
-          onSelect={handleCrtSelect}
-        />
-      </section>
+      {showCrt && (
+        <section className="lb4-reveal" style={{ ['--rv' as string]: '40ms' }}>
+          <CrtBurn
+            source={source}
+            feed={feed}
+            windowId={windowId}
+            // A failed fetch is a dead channel (NO CARRIER), not a slow one.
+            loading={feed === null && !feedFailed}
+            frozen={frozen || selectedUserId !== null || joinOpen}
+            onSelect={handleCrtSelect}
+          />
+        </section>
+      )}
 
       {source === 'cursor' ? (
         <CursorBoard
@@ -321,6 +329,8 @@ export function TokenBoard({
           onWindowChange={handleWindowChange}
           toolbar={toolbar}
           sourceToggle={sourceToggle}
+          crtToggle={crtToggle}
+          crtShown={showCrt}
           linkedStamp={linkedStamp}
           onOptInOpenChange={handleOptInOpenChange}
           onFeed={handleCursorFeed}
@@ -331,6 +341,8 @@ export function TokenBoard({
           onWindowChange={handleWindowChange}
           toolbar={toolbar}
           sourceToggle={sourceToggle}
+          crtToggle={crtToggle}
+          crtShown={showCrt}
           selectedUserId={selectedUserId}
           onSelectUser={setSelectedUserId}
           onFeed={handleCliFeed}
@@ -345,6 +357,8 @@ function CliTokenBoard({
   onWindowChange,
   toolbar,
   sourceToggle,
+  crtToggle,
+  crtShown,
   selectedUserId,
   onSelectUser,
   onFeed
@@ -355,6 +369,8 @@ function CliTokenBoard({
    *  toolbar row (GLOBAL's pattern). */
   toolbar?: React.ReactNode
   sourceToggle: React.ReactNode
+  crtToggle?: React.ReactNode
+  crtShown: boolean
   /** The open burn card's row, owned by TokenBoard so the CRT's PRESS
    *  START can open it too; null closes it. */
   selectedUserId: number | null
@@ -596,9 +612,9 @@ function CliTokenBoard({
         </section>
 
         {/* The one toolbar row (GLOBAL's pattern): the page's board tabs on
-            the left; fuel, window and refresh ride the right side, and
+            the left; fuel, window, refresh and TV ride the right side, and
             under sm every group flows left with the same gap. */}
-        <div className="bb-bar bb-reveal" style={{ ['--rv' as string]: '140ms' }}>
+        <div className="bb-bar bb-reveal" style={{ ['--rv' as string]: crtShown ? '140ms' : '90ms' }}>
           {toolbar}
 
           <div className="bb-bar-tools">
@@ -628,6 +644,8 @@ function CliTokenBoard({
                 {refreshing ? 'SYNCING' : 'REFRESH'}
               </button>
             </div>
+
+            {crtToggle}
           </div>
         </div>
 

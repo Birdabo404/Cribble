@@ -182,6 +182,15 @@ export function BurnStyles() {
         color: rgb(var(--bb-ember));
         box-shadow: inset 0 -2px 0 rgb(var(--bb-ember));
       }
+      .bb-segbtn.bb-tv-btn {
+        padding: 0 10px;
+        font-size: 13px;
+        letter-spacing: 0.1em;
+      }
+      .bb-segbtn.bb-tv-btn[aria-pressed='true'] {
+        color: rgb(var(--bb-ember));
+        box-shadow: inset 0 -2px 0 rgb(var(--bb-ember));
+      }
       .bb-segbtn[data-ember],
       .bb-segbtn[data-ember]:hover {
         color: rgb(var(--bb-ember));

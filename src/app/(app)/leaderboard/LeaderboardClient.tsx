@@ -71,12 +71,14 @@ import {
   type StandingsCut
 } from '@/components/leaderboard/standingsScope'
 import { CrtAttract, HeroTitle } from '@/components/leaderboard/CrtAttract'
+import { CrtToggle } from '@/components/leaderboard/CrtToggle'
 import { CursorClaimPrompt } from '@/components/leaderboard/CursorClaimPrompt'
 import { LeaderboardScrollRuntime } from '@/components/leaderboard/LeaderboardScrollRuntime'
 import { PlayerCard, type ChaseInfo } from '@/components/leaderboard/PlayerCard'
 import { RankAvatar } from '@/components/leaderboard/RankRegalia'
 import { TeamBoard } from '@/components/leaderboard/TeamBoard'
 import { TokenBoard, type BurnSource } from '@/components/leaderboard/TokenBoard'
+import { useCrtHidden } from '@/components/leaderboard/useCrtHidden'
 import { useSettingsModal } from '@/components/settings/SettingsModalContext'
 import { medalA, medalFor, medalGlow, type LeaderRow } from '@/components/leaderboard/types'
 import { TeamMiniLogo } from '@/components/premium/TeamMiniLogo'
@@ -183,6 +185,7 @@ function LeaderboardArena() {
   // Pilot chrome (CRT hero, stat bar, standings) only exists on the
   // standings views — AI and TEAMS hide all of it.
   const isStandings = isStandingsView(view)
+  const { hidden: crtHidden, showCrt, toggle: toggleCrtHidden } = useCrtHidden()
 
   // score-gain pops: userId -> pop payload for the +N floater
   const [flashes, setFlashes] = useState<ReadonlyMap<number, ScoreFlash>>(new Map())
@@ -487,7 +490,7 @@ function LeaderboardArena() {
 
         <main className="mt-7 space-y-5 sm:mt-8">
           {/* ---------- CRT attract mode ---------- */}
-          {isStandings && (
+          {isStandings && showCrt && (
             <section className="lb4-reveal" style={{ ['--rv' as string]: '90ms' }}>
               <CrtAttract
                 rows={attractRows}
@@ -502,7 +505,10 @@ function LeaderboardArena() {
 
           {/* ---------- stat bar ---------- */}
           {isStandings && (
-            <section className="lb4-reveal" style={{ ['--rv' as string]: '140ms' }}>
+            <section
+              className="lb4-reveal"
+              style={{ ['--rv' as string]: showCrt ? '140ms' : '90ms' }}
+            >
               <StatBar
                 totalPlayers={totals.totalPlayers}
                 activePlayers={totals.activePlayers}
@@ -523,7 +529,7 @@ function LeaderboardArena() {
           {view !== 'tokens' && (
           <div
             className={`lb4-reveal bb-bar ${isStandings ? '!mt-3' : ''}`}
-            style={{ ['--rv' as string]: '190ms' }}
+            style={{ ['--rv' as string]: isStandings && !showCrt ? '140ms' : '190ms' }}
           >
             {boardTabs}
 
@@ -544,6 +550,7 @@ function LeaderboardArena() {
                   signedIn={currentUserId != null}
                   onCountry={setCountry}
                 />
+                <CrtToggle hidden={crtHidden} onToggle={toggleCrtHidden} />
                 <SearchBar value={query} onChange={setQuery} />
               </div>
             )}
@@ -579,12 +586,15 @@ function LeaderboardArena() {
 
           {/* ---------- intermission: standings locked ---------- */}
           {view === 'season' && seasonMeta?.phase === 'intermission' && (
-            <IntermissionBanner state={seasonMeta} />
+            <IntermissionBanner state={seasonMeta} delayMs={showCrt ? 220 : 170} />
           )}
 
           {/* ---------- standings ---------- */}
           {isStandings && (
-          <section className="lb4-reveal relative" style={{ ['--rv' as string]: '250ms' }}>
+          <section
+            className="lb4-reveal relative"
+            style={{ ['--rv' as string]: showCrt ? '250ms' : '190ms' }}
+          >
             <div className="lb-panel relative overflow-hidden">
               {/* header strip folded into the panel's top edge */}
               <div className="flex items-baseline justify-between gap-3 border-b border-[rgb(var(--lb-panel-edge)/0.08)] px-4 py-3 md:px-5">
@@ -1209,10 +1219,10 @@ function SeasonCountdown({ state }: { state: SeasonState | null }) {
 
 /* ================= intermission banner ================= */
 
-function IntermissionBanner({ state }: { state: SeasonState }) {
+function IntermissionBanner({ state, delayMs = 220 }: { state: SeasonState; delayMs?: number }) {
   const startsAt = state.next ? new Date(state.next.startsAt) : null
   return (
-    <section className="lb4-reveal" style={{ ['--rv' as string]: '220ms' }}>
+    <section className="lb4-reveal" style={{ ['--rv' as string]: `${delayMs}ms` }}>
       <div
         className="lb-panel flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4"
         style={{ border: '1px solid rgb(var(--lb-gold) / 0.35)' }}
