@@ -51,7 +51,9 @@ const { state, rateLimitMock, distributedLimitMock, supabaseMock } = vi.hoisted(
       filters: Array<[string, unknown]>
     }>,
     upsertBatches: [] as UsageRow[][],
-    touchError: null as { message: string } | null
+    touchError: null as { message: string } | null,
+    keyLookupError: null as { code?: string; message: string } | null,
+    ingestError: null as { code?: string; message: string } | null
   }
 
   interface QueryContext {
@@ -78,6 +80,9 @@ const { state, rateLimitMock, distributedLimitMock, supabaseMock } = vi.hoisted(
         return { data: null, error: state.touchError }
       }
 
+      if (state.keyLookupError) {
+        return { data: null, error: state.keyLookupError }
+      }
       const rows = state.keys.filter((row) =>
         matches(row as unknown as Record<string, unknown>, ctx.filters)
       )
@@ -165,6 +170,9 @@ const { state, rateLimitMock, distributedLimitMock, supabaseMock } = vi.hoisted(
   async function rpc(name: string, args: Record<string, unknown>) {
     if (name !== 'ingest_agent_usage') {
       return { data: null, error: { message: `Unexpected RPC: ${name}` } }
+    }
+    if (state.ingestError) {
+      return { data: null, error: state.ingestError }
     }
 
     const userId = Number(args.p_user_id)
@@ -424,6 +432,8 @@ beforeEach(() => {
   state.keyTouches = []
   state.upsertBatches = []
   state.touchError = null
+  state.keyLookupError = null
+  state.ingestError = null
   rateLimitMock.mockReset()
   rateLimitMock.mockReturnValue(successLimit())
   distributedLimitMock.mockReset()
@@ -781,5 +791,41 @@ describe('POST /api/agent/usage — strict validation', () => {
     expect(dupEventsBody.details?.fieldErrors?.events).toEqual(
       expect.arrayContaining(['Duplicate event id'])
     )
+  })
+})
+
+describe('POST /api/agent/usage — graceful degradation on DB timeouts', () => {
+  it('returns 503 with Retry-After when key lookup fails', async () => {
+    state.keyLookupError = {
+      code: 'PGRST003',
+      message: 'Timed out acquiring connection from connection pool'
+    }
+
+    const response = await POST(request(payload()))
+
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('30')
+  })
+
+  it('returns 503 with Retry-After when ingest_agent_usage times out or DB is unavailable', async () => {
+    addKey()
+    for (const err of [
+      { code: '57014', message: 'canceling statement due to statement timeout' },
+      { code: 'PGRST002', message: 'Could not query the database for the schema cache' },
+      { code: '', message: 'TimeoutError: The operation was aborted due to timeout' }
+    ]) {
+      state.ingestError = err
+      const response = await POST(request(payload()))
+      expect(response.status).toBe(503)
+      expect(response.headers.get('Retry-After')).toBe('30')
+    }
+  })
+
+  it('keeps 500 for non-availability ingest errors', async () => {
+    addKey()
+    state.ingestError = { code: '42703', message: 'column does not exist' }
+
+    const response = await POST(request(payload()))
+    expect(response.status).toBe(500)
   })
 })

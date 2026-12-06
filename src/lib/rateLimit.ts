@@ -26,7 +26,7 @@ export interface RateLimitResult {
 // Process-local prefilter and fallback. Authenticated staff and Agent ingest
 // requests also use the cross-instance counter in checkDistributedRateLimit.
 const rateLimitStore = new Map<string, RateLimitEntry>()
-const supabase = createServiceClient()
+const supabase = createServiceClient({ timeoutMs: 3_000 })
 
 // Cleanup old entries every 10 minutes
 setInterval(() => {
