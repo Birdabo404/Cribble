@@ -15,8 +15,8 @@ import {
   type AchievementStats,
   type AchievementTokenStats
 } from './achievements'
-import { insertMissingNotifications } from './notifications'
-import { fetchAllUserEvents } from './scoring'
+import { insertMissingNotifications, type ScoreAndRankSnapshot } from './notifications'
+import { EVENTS_RAW_SCORE_SELECT, fetchAllUserEvents } from './scoring'
 
 /** The trophy plate minted alongside the APEX (#1) achievement. */
 const CHAMPION_ACHIEVEMENT_ID = 'rank_1'
@@ -36,7 +36,7 @@ async function fetchUserEvents(
   const { events, column } = await fetchAllUserEvents(
     supabase,
     userId,
-    'timestamp, domain, active_ms, total_ms, visits'
+    EVENTS_RAW_SCORE_SELECT
   )
 
   if (!column) {
@@ -166,6 +166,13 @@ async function fetchScoreAndRank(
   return { totalScore, rank: count + 1 }
 }
 
+export interface EvaluateAchievementsOptions {
+  /** Pre-fetched full event history (e.g. from recalculateUserScore) so sync does not scan events_raw twice. */
+  events?: AchievementEvent[]
+  /** Pre-computed total score and rank (e.g. from evaluateScoreNotifications) to avoid duplicate user_scores reads. */
+  scoreAndRank?: ScoreAndRankSnapshot
+}
+
 /**
  * Evaluate the full catalog for a user: compute stats from raw events,
  * persist any newly-earned unlocks, and announce them through the
@@ -174,12 +181,17 @@ async function fetchScoreAndRank(
  */
 export async function evaluateAchievements(
   supabase: SupabaseClient,
-  userId: number
+  userId: number,
+  options?: EvaluateAchievementsOptions
 ): Promise<AchievementEvaluation | null> {
   try {
     const [events, scoreAndRank, tokens] = await Promise.all([
-      fetchUserEvents(supabase, userId),
-      fetchScoreAndRank(supabase, userId),
+      options?.events !== undefined
+        ? Promise.resolve(options.events)
+        : fetchUserEvents(supabase, userId),
+      options?.scoreAndRank !== undefined
+        ? Promise.resolve(options.scoreAndRank)
+        : fetchScoreAndRank(supabase, userId),
       fetchTokenAchievementStats(supabase, userId)
     ])
     if (events === null) return null

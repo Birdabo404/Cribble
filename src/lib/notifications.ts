@@ -114,33 +114,52 @@ export async function insertMissingNotifications(
   }
 }
 
+export interface ScoreNotificationContext {
+  /** Pre-known lifetime score from the recalculation that just landed, avoiding a redundant user_scores read. */
+  totalScore?: number
+}
+
+export interface ScoreAndRankSnapshot {
+  totalScore: number
+  rank: number | null
+}
+
 /**
  * Called after a successful score recalculation. Creates rank-bucket and
  * lifetime-score milestone notifications the user hasn't earned before.
  * Only the tightest newly-reached tier is created, so a user landing at
  * #4 with 60k points gets "TOP 10" and "50K CLUB" — not every bucket
- * below them at once. Never throws.
+ * below them at once. Returns the observed totalScore + rank so downstream
+ * post-sync evaluators (achievements) can reuse them without re-querying.
+ * Never throws.
  */
 export async function evaluateScoreNotifications(
   supabase: SupabaseClient,
-  userId: number
-): Promise<void> {
+  userId: number,
+  context?: ScoreNotificationContext
+): Promise<ScoreAndRankSnapshot | null> {
   try {
-    const { data: score, error: scoreError } = await supabase
-      .from('user_scores')
-      .select('total_score')
-      .eq('user_id', userId)
-      .maybeSingle()
+    let totalScore: number
+    if (context?.totalScore !== undefined) {
+      totalScore = Math.round(Number(context.totalScore))
+    } else {
+      const { data: score, error: scoreError } = await supabase
+        .from('user_scores')
+        .select('total_score')
+        .eq('user_id', userId)
+        .maybeSingle()
 
-    if (scoreError) {
-      console.error('[Notifications] Score lookup failed:', scoreError)
-      return
+      if (scoreError) {
+        console.error('[Notifications] Score lookup failed:', scoreError)
+        return null
+      }
+
+      totalScore = Math.round(Number(score?.total_score || 0))
     }
-
-    const totalScore = Math.round(Number(score?.total_score || 0))
-    if (totalScore <= 0) return
+    if (totalScore <= 0) return { totalScore: 0, rank: null }
 
     const candidates: (NotificationInput & { dedupeKey: string })[] = []
+    let rank: number | null = null
 
     const { count, error: rankError } = await supabase
       .from('user_scores')
@@ -148,7 +167,7 @@ export async function evaluateScoreNotifications(
       .gt('total_score', totalScore)
 
     if (!rankError && count !== null) {
-      const rank = count + 1
+      rank = count + 1
       const bucket = pickRankBucket(rank)
       if (bucket !== null) {
         candidates.push(
@@ -195,8 +214,10 @@ export async function evaluateScoreNotifications(
     }
 
     await insertMissingNotifications(supabase, userId, candidates)
+    return { totalScore, rank }
   } catch (error) {
     console.error('[Notifications] Score evaluation failed:', error)
+    return null
   }
 }
 

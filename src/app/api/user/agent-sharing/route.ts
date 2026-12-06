@@ -119,9 +119,10 @@ export async function PUT(request: NextRequest) {
     // A toggle changes who the Burn Board ranks at all, so the snapshot
     // re-diffs off the response path (migration 065): joins and leaves
     // reshuffle everyone's rank immediately instead of waiting for the
-    // next opted-in sync. Best-effort — refreshBurnBoardSnapshot never
-    // throws, and a missed refresh only delays the reshuffle.
-    after(() => refreshBurnBoardSnapshot(supabase))
+    // Opt-in/out changes board membership immediately, so force past the
+    // sync throttle. Best-effort — refreshBurnBoardSnapshot never throws,
+    // and a missed refresh only delays the reshuffle.
+    after(() => refreshBurnBoardSnapshot(supabase, { force: true }))
 
     return NextResponse.json({ success: true, ...responseState(data) })
   } catch (error) {
