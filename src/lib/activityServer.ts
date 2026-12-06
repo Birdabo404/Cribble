@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ActivityDay } from './activity'
-import { fetchAllEventPages } from './eventsFetch'
+import {
+  buildEventKeysetOrFilter,
+  fetchAllEventPagesByCursor,
+  formatEventCursorTimestamp
+} from './eventsFetch'
 import { getEventsIdentityColumn } from './eventsIdentity'
 import { scoreFromEvents, type ScoreEventWithTimestamp } from './scoring'
 
@@ -55,20 +59,32 @@ export async function fetchDailyActivity(
     return bucketDailyScores([], days, now)
   }
 
-  const { rows, error } = await fetchAllEventPages<ScoreEventWithTimestamp>(
-    (from, to) =>
-      supabase
+  const windowStartIso = new Date(endMs - (days - 1) * DAY_MS).toISOString()
+  const windowEndIso = new Date(endMs + DAY_MS).toISOString()
+
+  const { rows, error } = await fetchAllEventPagesByCursor<ScoreEventWithTimestamp>(
+    (cursor, pageSize) => {
+      let query = supabase
         .from('events_raw')
-        .select('timestamp, active_ms, total_ms, visits, domain')
+        .select('id, timestamp, active_ms, total_ms, visits, domain')
         .eq(column, userId)
-        .gte('timestamp', new Date(endMs - (days - 1) * DAY_MS).toISOString())
-        .lt('timestamp', new Date(endMs + DAY_MS).toISOString())
+        .gte(
+          'timestamp',
+          cursor ? formatEventCursorTimestamp(cursor.timestamp) : windowStartIso
+        )
+        .lt('timestamp', windowEndIso)
         .order('timestamp', { ascending: true })
         .order('id', { ascending: true })
-        .range(from, to) as PromiseLike<{
+
+      if (cursor) {
+        query = query.or(buildEventKeysetOrFilter(cursor))
+      }
+
+      return query.limit(pageSize) as PromiseLike<{
         data: ScoreEventWithTimestamp[] | null
         error: { message: string } | null
       }>
+    }
   )
 
   if (error) {
