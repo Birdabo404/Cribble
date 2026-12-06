@@ -39,7 +39,10 @@ const { state, supabaseMock } = vi.hoisted(() => {
         if (!state.device) {
           return {
             data: null,
-            error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' }
+            error: {
+              code: 'PGRST116',
+              message: 'JSON object requested, multiple (or no) rows returned'
+            }
           }
         }
         return { data: state.device, error: null }
@@ -103,11 +106,29 @@ beforeEach(() => {
 })
 
 describe('GET /api/device/verify — DB error vs not-registered discrimination', () => {
-  it('returns 500 (NOT 200 verified:false) when the device query fails', async () => {
+  it('returns 503 with Retry-After (NOT 200 verified:false) on DB timeout or pool exhaustion', async () => {
     // A transient DB failure must not read as "not registered": the
     // extension treats 200 verified:false as authoritative and responds by
     // self-unlinking and dropping its sync token.
-    state.queryError = { code: '57014', message: 'canceling statement due to statement timeout' }
+    for (const err of [
+      { code: '57014', message: 'canceling statement due to statement timeout' },
+      { code: 'PGRST003', message: 'Timed out acquiring connection from connection pool' },
+      { code: '', message: 'TimeoutError: The operation was aborted due to timeout' }
+    ]) {
+      state.queryError = err
+      const response = await GET(makeGetRequest(DEVICE_UUID))
+      const body = await response.json()
+
+      expect(response.status).toBe(503)
+      expect(response.headers.get('Retry-After')).toBe('30')
+      expect(body.success).toBe(false)
+      expect(body.verified).toBe(false)
+      expect(body.isActive).toBe(false)
+    }
+  })
+
+  it('returns 500 (NOT 200 verified:false) on non-availability DB errors', async () => {
+    state.queryError = { code: '42703', message: 'column does not exist' }
 
     const response = await GET(makeGetRequest(DEVICE_UUID))
     const body = await response.json()
@@ -153,8 +174,21 @@ describe('GET /api/device/verify — DB error vs not-registered discrimination',
 })
 
 describe('POST /api/device/verify — same discrimination as GET', () => {
-  it('returns 500 when the device query fails', async () => {
+  it('returns 503 with Retry-After on statement timeout or DB unavailability', async () => {
     state.queryError = { code: '57014', message: 'canceling statement due to statement timeout' }
+
+    const response = await POST(makePostRequest(DEVICE_UUID))
+    const body = await response.json()
+
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('30')
+    expect(body.success).toBe(false)
+    expect(body.verified).toBe(false)
+    expect(body.isActive).toBe(false)
+  })
+
+  it('returns 500 on non-availability DB errors', async () => {
+    state.queryError = { code: '42703', message: 'column does not exist' }
 
     const response = await POST(makePostRequest(DEVICE_UUID))
     const body = await response.json()

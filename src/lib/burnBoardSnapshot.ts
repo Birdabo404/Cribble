@@ -2,17 +2,21 @@
 // leaderboardSnapshot.ts.
 //
 // The agent usage sync route calls refreshBurnBoardSnapshot after an
-// opted-in ingest (and the sharing toggle after an opt-in/out, so the
-// board's composition reshuffles immediately). The database RPC
-// (migration 065) performs the canonical burn ranking, diff, stale-row
-// cleanup and writes in one advisory-locked transaction; this wrapper
-// only resolves the season window and records the billboard events the
+// opted-in ingest that changed stored usage (and the sharing toggle
+// forces a refresh after an opt-in/out so the board's composition
+// reshuffles immediately). The database RPC (migration 065) performs
+// the canonical burn ranking, diff, stale-row cleanup and writes in one
+// advisory-locked transaction; this wrapper throttles sync-triggered
+// refreshes across instances and records the billboard events the
 // committed movement rows describe.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { deriveBurnHypeEvents, recordHypeEvents, type BurnHypeDiffRow } from './hypeEvents'
 import { fetchSeasonState } from './seasonServer'
 import { exactDecimal, resolveTokenBoardWindow } from './tokenLeaderboard'
+
+export const BURN_BOARD_REFRESH_INTERVAL_MS = 3 * 60 * 1000
+export const BURN_BOARD_REFRESH_ERROR_BACKOFF_MS = 30 * 1000
 
 interface BurnSnapshotRefreshRow {
   user_id: number | string
@@ -25,71 +29,134 @@ interface BurnSnapshotRefreshRow {
   refreshed_at: string
 }
 
+export interface RefreshBurnBoardSnapshotOptions {
+  /** Bypass cooldown and cross-instance freshness checks (e.g. opt-in/out toggle). */
+  force?: boolean
+}
+
+let nextEligibleAtMs = 0
+let inFlightRefresh: Promise<void> | null = null
+
+/** Reset module-level throttle state (intended for tests). */
+export function resetBurnBoardSnapshotThrottle(): void {
+  nextEligibleAtMs = 0
+  inFlightRefresh = null
+}
+
+async function checkCrossInstanceFreshness(
+  supabase: SupabaseClient,
+  nowMs: number
+): Promise<'fresh' | 'stale' | 'error'> {
+  if (typeof supabase.from !== 'function') return 'stale'
+
+  const { data, error } = await supabase
+    .from('burn_board_ranks')
+    .select('updated_at')
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) {
+    console.warn('[BurnBoard] Snapshot freshness check failed:', error.message)
+    return 'error'
+  }
+
+  if (!data?.updated_at) return 'stale'
+
+  const lastUpdatedMs = Date.parse(String(data.updated_at))
+  if (Number.isFinite(lastUpdatedMs) && nowMs - lastUpdatedMs < BURN_BOARD_REFRESH_INTERVAL_MS) {
+    nextEligibleAtMs = Math.max(nextEligibleAtMs, lastUpdatedMs + BURN_BOARD_REFRESH_INTERVAL_MS)
+    return 'fresh'
+  }
+
+  return 'stale'
+}
+
 /**
- * Ask Postgres to recompute and persist the Burn Board rank diff.
- *
- * The window is the same season computation the tokens route serves the
- * board with (resolveTokenBoardWindow), pinned to UTC because this is
- * the canonical server snapshot — no viewer timezone exists here. The
- * exact season bounds ride along as p_since_at/p_until_at for the v2
- * event facts, mirroring how /api/leaderboard/tokens calls
- * agent_token_leaderboard. During intermission season.current stays the
- * completed season, so the window (and therefore the ledger) freezes on
- * the final standings by construction.
- *
- * public.refresh_burn_board_snapshot(...) owns the transaction,
- * advisory lock, canonical ranking and stale-row deletion. It returns
- * only inserted or changed rows, all carrying one refreshed_at, so the
- * burn hype derivation can identify movements from this pass. Never
- * throws and tolerates the migration not being applied — a failed
- * refresh must not break the sync that triggered it, the same stance
- * as refreshLeaderboardSnapshot.
+ * Ask Postgres to recompute and persist the Burn Board rank diff, throttled
+ * to at most once every BURN_BOARD_REFRESH_INTERVAL_MS unless `force` is set.
  */
 export async function refreshBurnBoardSnapshot(
-  supabase: SupabaseClient
+  supabase: SupabaseClient,
+  options?: RefreshBurnBoardSnapshotOptions
 ): Promise<void> {
+  const force = options?.force === true
+  const nowMs = Date.now()
+
+  if (!force) {
+    if (inFlightRefresh) return
+    if (nowMs < nextEligibleAtMs) return
+  }
+
+  const run = (async () => {
+    try {
+      if (!force) {
+        const freshness = await checkCrossInstanceFreshness(supabase, nowMs)
+        switch (freshness) {
+          case 'fresh':
+            return
+          case 'error':
+            nextEligibleAtMs = Date.now() + BURN_BOARD_REFRESH_ERROR_BACKOFF_MS
+            return
+          case 'stale':
+            break
+          default: {
+            const exhaustive: never = freshness
+            throw new Error(`Unhandled freshness state: ${String(exhaustive)}`)
+          }
+        }
+      }
+
+      const season = await fetchSeasonState(supabase)
+      const window = resolveTokenBoardWindow('season', season, Date.now(), 'UTC')
+      const { data, error } = await supabase.rpc('refresh_burn_board_snapshot', {
+        p_since: window.since,
+        p_until: window.until,
+        p_since_at: season.current?.startsAt ?? null,
+        p_until_at: season.current?.endsAt ?? null
+      })
+      if (error) {
+        console.warn('[BurnBoard] Transactional snapshot refresh failed:', error.message)
+        nextEligibleAtMs = Date.now() + BURN_BOARD_REFRESH_ERROR_BACKOFF_MS
+        return
+      }
+
+      nextEligibleAtMs = Date.now() + BURN_BOARD_REFRESH_INTERVAL_MS
+
+      const rows = (data || []) as unknown as BurnSnapshotRefreshRow[]
+      if (rows.length === 0) return
+
+      const refreshedAtMs = Date.parse(rows[0].refreshed_at)
+      if (!Number.isFinite(refreshedAtMs)) {
+        console.warn('[BurnBoard] Snapshot refresh returned an invalid timestamp')
+        return
+      }
+      const now = new Date(refreshedAtMs)
+      const updates: BurnHypeDiffRow[] = rows.map((row) => ({
+        user_id: Number(row.user_id),
+        rank: Number(row.rank),
+        prev_rank: row.prev_rank === null ? null : Number(row.prev_rank),
+        rank_moved_at: row.rank_moved_at
+          ? new Date(row.rank_moved_at).toISOString()
+          : null,
+        burn_usd: exactDecimal(row.burn_usd)
+      }))
+
+      await recordHypeEvents(supabase, deriveBurnHypeEvents(updates, now))
+    } catch (err) {
+      console.warn('[BurnBoard] Snapshot refresh unavailable:', err)
+      nextEligibleAtMs = Date.now() + BURN_BOARD_REFRESH_ERROR_BACKOFF_MS
+    }
+  })()
+
+  if (!force) {
+    inFlightRefresh = run
+  }
   try {
-    const season = await fetchSeasonState(supabase)
-    const window = resolveTokenBoardWindow('season', season, Date.now(), 'UTC')
-    const { data, error } = await supabase.rpc('refresh_burn_board_snapshot', {
-      p_since: window.since,
-      p_until: window.until,
-      p_since_at: season.current?.startsAt ?? null,
-      p_until_at: season.current?.endsAt ?? null
-    })
-    if (error) {
-      console.warn('[BurnBoard] Transactional snapshot refresh failed:', error.message)
-      return
+    await run
+  } finally {
+    if (inFlightRefresh === run) {
+      inFlightRefresh = null
     }
-
-    const rows = (data || []) as unknown as BurnSnapshotRefreshRow[]
-    if (rows.length === 0) return
-
-    const refreshedAtMs = Date.parse(rows[0].refreshed_at)
-    if (!Number.isFinite(refreshedAtMs)) {
-      console.warn('[BurnBoard] Snapshot refresh returned an invalid timestamp')
-      return
-    }
-    const now = new Date(refreshedAtMs)
-    const updates: BurnHypeDiffRow[] = rows.map((row) => ({
-      user_id: Number(row.user_id),
-      rank: Number(row.rank),
-      prev_rank: row.prev_rank === null ? null : Number(row.prev_rank),
-      rank_moved_at: row.rank_moved_at
-        ? new Date(row.rank_moved_at).toISOString()
-        : null,
-      burn_usd: exactDecimal(row.burn_usd)
-    }))
-
-    // Hype pass, the same signal refreshLeaderboardSnapshot reads: this
-    // updates array is the only place a burn climb and the fall it
-    // caused exist side by side, so the one-shot billboard events
-    // (burn_throne / burn_top3 / burn_top10, victim attached, season
-    // burn aboard) are derived and recorded here. recordHypeEvents
-    // never throws — hype must not break the sync, same as this whole
-    // function.
-    await recordHypeEvents(supabase, deriveBurnHypeEvents(updates, now))
-  } catch (err) {
-    console.warn('[BurnBoard] Snapshot refresh unavailable:', err)
   }
 }

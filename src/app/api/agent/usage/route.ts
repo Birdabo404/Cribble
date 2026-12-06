@@ -14,6 +14,7 @@ import {
   type RateLimitConfig
 } from '@/lib/rateLimit'
 import { createServiceClient } from '@/lib/supabaseServer'
+import { dbUnavailableHeaders, isDbUnavailableError } from '@/lib/dbAvailability'
 import {
   calendarDateInTimeZone,
   calendarDaysBetween,
@@ -23,7 +24,8 @@ import { exactDecimal } from '@/lib/tokenLeaderboard'
 
 export const dynamic = 'force-dynamic'
 
-const supabase = createServiceClient()
+const AGENT_USAGE_TIMEOUT_MS = 10_000
+const supabase = createServiceClient({ timeoutMs: AGENT_USAGE_TIMEOUT_MS })
 const MAX_FUTURE_SKEW_MS = 60 * 60 * 1000
 const MAX_SNAPSHOT_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_BACKFILL_DAYS = 365
@@ -308,7 +310,7 @@ export async function POST(request: NextRequest) {
       console.error('[AgentUsage] Key lookup failed:', keyLookupError)
       return NextResponse.json(
         { success: false, error: 'Authentication unavailable' },
-        { status: 503 }
+        { status: 503, headers: dbUnavailableHeaders() }
       )
     }
 
@@ -471,6 +473,12 @@ export async function POST(request: NextRequest) {
       }
 
       console.error('[AgentUsage] Atomic ingest failed:', ingestError)
+      if (isDbUnavailableError(ingestError)) {
+        return NextResponse.json(
+          { success: false, error: 'Service temporarily unavailable, please retry.' },
+          { status: 503, headers: dbUnavailableHeaders() }
+        )
+      }
       return NextResponse.json(
         { success: false, error: 'Failed to store token usage' },
         { status: 500 }
@@ -488,13 +496,16 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const insertedCount = Number(result.inserted)
+    const replacedCount = Number(result.replaced)
+    const staleCount = Number(result.stale)
+
     // Burn Board pass, part 2, off the response path: burn-club
     // crossings (thresholds crossed between the pre/post lifetime
     // totals) and the rank snapshot diff — the moves this ingest just
     // caused — ride after(), the same deferral the extension sync
-    // gives its snapshot. Every step swallows its own failures: hype
-    // must never fail, or delay-fail, the sync that produced it.
-    if (burnOptedIn) {
+    // gives its snapshot. Skip when every row was stale (nothing changed).
+    if (burnOptedIn && (insertedCount > 0 || replacedCount > 0)) {
       after(async () => {
         try {
           if (burnBaseline !== null) {
@@ -517,13 +528,19 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      inserted: Number(result.inserted),
-      replaced: Number(result.replaced),
-      stale: Number(result.stale),
+      inserted: insertedCount,
+      replaced: replacedCount,
+      stale: staleCount,
       clientId: parsed.data.clientId
     })
   } catch (error) {
     console.error('[AgentUsage] POST error:', error)
+    if (isDbUnavailableError(error)) {
+      return NextResponse.json(
+        { success: false, error: 'Service temporarily unavailable, please retry.' },
+        { status: 503, headers: dbUnavailableHeaders() }
+      )
+    }
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }

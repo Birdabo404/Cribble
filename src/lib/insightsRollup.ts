@@ -1,5 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { fetchAllEventPages } from './eventsFetch'
+import {
+  buildEventKeysetOrFilter,
+  fetchAllEventPagesByCursor,
+  formatEventCursorTimestamp,
+  type EventKeysetRow
+} from './eventsFetch'
 import { getEventsIdentityColumn } from './eventsIdentity'
 import {
   sessionizeEvents,
@@ -239,7 +244,7 @@ export function computeDailyAggregates(
   return rows
 }
 
-type RawEventRow = Record<string, unknown>
+type RawEventRow = EventKeysetRow & Record<string, unknown>
 
 function chunk<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = []
@@ -319,19 +324,24 @@ export async function runInsightsRollup(
   // repo-migration databases (integer user_id, no probe hit) working.
   const identityColumn = (await getEventsIdentityColumn(supabase)) ?? 'user_id'
 
-  const events = await fetchAllEventPages<RawEventRow>((from, to) =>
-    supabase
+  const events = await fetchAllEventPagesByCursor<RawEventRow>((cursor, pageSize) => {
+    let query = supabase
       .from('events_raw')
-      .select(`${identityColumn}, domain, timestamp, active_ms, total_ms, visits`)
-      .gte('timestamp', startIso)
+      .select(`id, ${identityColumn}, domain, timestamp, active_ms, total_ms, visits`)
+      .gte('timestamp', cursor ? formatEventCursorTimestamp(cursor.timestamp) : startIso)
       .lt('timestamp', endIso)
       .order('timestamp', { ascending: true })
       .order('id', { ascending: true })
-      .range(from, to) as PromiseLike<{
-        data: RawEventRow[] | null
-        error: { message: string } | null
-      }>
-  )
+
+    if (cursor) {
+      query = query.or(buildEventKeysetOrFilter(cursor))
+    }
+
+    return query.limit(pageSize) as PromiseLike<{
+      data: RawEventRow[] | null
+      error: { message: string } | null
+    }>
+  })
   if (events.error) {
     throw new Error(`events_raw read failed: ${events.error}`)
   }

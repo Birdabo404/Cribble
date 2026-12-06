@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { createServiceClient } from '@/lib/supabaseServer'
+import { dbUnavailableHeaders, isDbUnavailableError } from '@/lib/dbAvailability'
 import { z } from 'zod'
 import { checkRateLimit, createRateLimitResponse, rateLimitConfigs } from '@/lib/rateLimit'
 import { getSessionUserId } from '@/lib/sessionAuth'
@@ -17,7 +18,8 @@ import {
   verifyDeviceSyncToken
 } from '@/lib/deviceToken'
 
-const supabase = createServiceClient()
+const EXTENSION_SYNC_TIMEOUT_MS = 8_000
+const supabase = createServiceClient({ timeoutMs: EXTENSION_SYNC_TIMEOUT_MS })
 
 interface DeviceInfo {
   userAgent: string
@@ -99,6 +101,7 @@ type RegisterDeviceResult =
   // the client sees a clear, retryable-after-migration signal instead of a
   // generic 500.
   | { ok: false; reason: 'transfer_blocked' }
+  | { ok: false; reason: 'db_unavailable' }
   | { ok: false; reason: 'rpc_failed' }
 
 function isLegacyNoStealViolation(error: { code?: string; message?: string }): boolean {
@@ -130,15 +133,23 @@ async function registerDevice(
       return { ok: false, reason: 'transfer_blocked' }
     }
     console.error(`[Extension Sync] Device registration RPC failed:`, error)
+    if (isDbUnavailableError(error)) {
+      return { ok: false, reason: 'db_unavailable' }
+    }
     return { ok: false, reason: 'rpc_failed' }
   }
 
   return { ok: true }
 }
 
-// Validate device is active for user
-async function validateDevice(userId: number, deviceUuid: string) {
-  const { data: device } = await supabase
+type ValidateDeviceResult = 'active' | 'inactive' | 'db_unavailable' | 'error'
+
+// Validate device is active for user (used on Path 2 after registration)
+async function validateDevice(
+  userId: number,
+  deviceUuid: string
+): Promise<ValidateDeviceResult> {
+  const { data: device, error } = await supabase
     .from('user_devices')
     .select('id')
     .eq('user_id', userId)
@@ -146,7 +157,13 @@ async function validateDevice(userId: number, deviceUuid: string) {
     .eq('is_active', true)
     .single()
 
-  return !!device
+  if (error) {
+    if (error.code === 'PGRST116') return 'inactive'
+    console.error('[Extension Sync] Device validation query failed:', error)
+    return isDbUnavailableError(error) ? 'db_unavailable' : 'error'
+  }
+
+  return device ? 'active' : 'inactive'
 }
 
 // Server-side ceilings on how much a single user can bank per rolling 24h
@@ -165,32 +182,39 @@ async function validateDevice(userId: number, deviceUuid: string) {
 const MAX_CUMULATIVE_ACTIVE_MS_PER_24H = 16 * 60 * 60 * 1000
 const MAX_CUMULATIVE_VISITS_PER_24H = 150
 
-async function getUsageLast24h(userId: number): Promise<{ activeMs: number; visits: number }> {
+type UsageLast24hResult =
+  | { ok: true; activeMs: number; visits: number }
+  | { ok: false; error: string; dbUnavailable: boolean }
+
+async function getUsageLast24h(userId: number): Promise<UsageLast24hResult> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
   const query = supabase
     .from('events_raw')
     .select('active_ms, visits')
     .gte('timestamp', since)
   const { query: scopedQuery, column } = await applyEventsUserEq(supabase, query, userId)
-  if (!column) return { activeMs: 0, visits: 0 }
+  if (!column) return { ok: true, activeMs: 0, visits: 0 }
 
   const { data, error } = await scopedQuery
   if (error) {
     console.error('[Extension Sync] 24h cumulative query failed:', error)
-    // Fail closed: pretend the caps are reached so a DB error can't be used
-    // to bypass the ceilings.
+    // Fail closed WITHOUT silently acknowledging the batch as 200 success:true:
+    // returning an error keeps the extension's queue intact for retry while
+    // never bypassing the 24h ceilings.
     return {
-      activeMs: MAX_CUMULATIVE_ACTIVE_MS_PER_24H,
-      visits: MAX_CUMULATIVE_VISITS_PER_24H
+      ok: false,
+      error: error.message || '24h cumulative usage query failed',
+      dbUnavailable: isDbUnavailableError(error)
     }
   }
-  return (data || []).reduce(
+  const totals = (data || []).reduce(
     (acc, row) => ({
       activeMs: acc.activeMs + (row.active_ms || 0),
       visits: acc.visits + (row.visits || 0)
     }),
     { activeMs: 0, visits: 0 }
   )
+  return { ok: true, ...totals }
 }
 
 // Same-domain active-time ticks within this window merge into one row at
@@ -247,6 +271,7 @@ interface ProcessEventsResult {
   processed: number
   errors: string[]
   insertFailed?: boolean
+  dbUnavailable?: boolean
 }
 
 // Process extension events
@@ -318,6 +343,14 @@ async function processEvents(
   let cappedEvents = validEvents
   if (batchActiveMs > 0 || batchVisits > 0) {
     const used = await getUsageLast24h(userId)
+    if (!used.ok) {
+      return {
+        processed: 0,
+        errors: [used.error],
+        insertFailed: true,
+        dbUnavailable: used.dbUnavailable
+      }
+    }
     const activeCapHit = used.activeMs + batchActiveMs > MAX_CUMULATIVE_ACTIVE_MS_PER_24H
     const visitCapHit = used.visits + batchVisits > MAX_CUMULATIVE_VISITS_PER_24H
     if (activeCapHit || visitCapHit) {
@@ -406,7 +439,16 @@ async function processEvents(
     existingQuery,
     userId
   )
-  const { data: existingEvents } = await scopedExistingQuery
+  const { data: existingEvents, error: existingError } = await scopedExistingQuery
+  if (existingError && isDbUnavailableError(existingError)) {
+    console.error('[Extension Sync] Dedupe lookup failed (DB unavailable):', existingError)
+    return {
+      processed: 0,
+      errors: [existingError.message],
+      insertFailed: true,
+      dbUnavailable: true
+    }
+  }
 
   const existingEventKeys = new Set(
     (existingEvents || []).map(event => dedupeKey(event.domain, event.timestamp))
@@ -436,7 +478,12 @@ async function processEvents(
     // Hard failure: these events were NOT stored. The route must not answer
     // success:true, or the extension would delete the batch from its queue
     // and the data would be lost silently.
-    return { processed: 0, errors: [error.message], insertFailed: true }
+    return {
+      processed: 0,
+      errors: [error.message],
+      insertFailed: true,
+      dbUnavailable: isDbUnavailableError(error)
+    }
   }
 
   console.log(`[Extension Sync] Successfully inserted ${data.length} events (from ${events.length} submitted)`)
@@ -508,7 +555,7 @@ export async function POST(request: NextRequest) {
         success: false,
         error: 'Temporary server error, please retry.',
         code: 'DEVICE_LOOKUP_FAILED'
-      }, { status: 503 })
+      }, { status: 503, headers: dbUnavailableHeaders() })
     }
 
     const deviceMatchesClaim =
@@ -520,10 +567,13 @@ export async function POST(request: NextRequest) {
 
     let finalUserId: number
     let issuedSyncToken: string | null = null
+    let verifiedActiveOnLookup = false
 
     if (device && device.is_active && deviceMatchesClaim && tokenValid) {
       // Path 1: ingestion — device UUID + valid secret token.
+      // Device binding and active status were already proven by the lookup above.
       finalUserId = Number(device.user_id)
+      verifiedActiveOnLookup = true
     } else {
       // Path 2: registration / re-activation / token issue — session required.
       const session = await getSessionUserId(request)
@@ -571,6 +621,13 @@ export async function POST(request: NextRequest) {
               error: 'This device is still linked to another account. Relink is temporarily unavailable.',
               code: 'DEVICE_TRANSFER_BLOCKED'
             }, { status: 409 })
+          case 'db_unavailable':
+            console.error(`[Extension Sync] Device registration unavailable for ${deviceUuid.slice(0, 8)}...`)
+            return NextResponse.json({
+              success: false,
+              error: 'Service temporarily unavailable, please retry.',
+              code: 'REGISTRATION_FAILED'
+            }, { status: 503, headers: dbUnavailableHeaders() })
           case 'rpc_failed':
             console.error(`[Extension Sync] Device registration failed for ${deviceUuid.slice(0, 8)}...`)
             return NextResponse.json({
@@ -596,6 +653,13 @@ export async function POST(request: NextRequest) {
 
       if (tokenError) {
         console.error('[Extension Sync] Failed to store sync token hash:', tokenError)
+        if (isDbUnavailableError(tokenError)) {
+          return NextResponse.json({
+            success: false,
+            error: 'Service temporarily unavailable, please retry.',
+            code: 'REGISTRATION_FAILED'
+          }, { status: 503, headers: dbUnavailableHeaders() })
+        }
         return NextResponse.json({
           success: false,
           error: 'Device registration failed',
@@ -617,24 +681,53 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Final gate: device must be active and bound to the resolved user
-    const isValidDevice = await validateDevice(finalUserId, deviceUuid)
-    if (!isValidDevice) {
-      return NextResponse.json({
-        success: false,
-        error: 'Device not active for this user',
-        code: 'DEVICE_INACTIVE'
-      }, { status: 403 })
+    // Final gate on Path 2: confirm device is active and bound after registration.
+    // Path 1 already verified active binding in the initial user_devices read.
+    if (!verifiedActiveOnLookup) {
+      const validation = await validateDevice(finalUserId, deviceUuid)
+      switch (validation) {
+        case 'active':
+          break
+        case 'inactive':
+          return NextResponse.json({
+            success: false,
+            error: 'Device not active for this user',
+            code: 'DEVICE_INACTIVE'
+          }, { status: 403 })
+        case 'db_unavailable':
+          return NextResponse.json({
+            success: false,
+            error: 'Service temporarily unavailable, please retry.',
+            code: 'DEVICE_LOOKUP_FAILED'
+          }, { status: 503, headers: dbUnavailableHeaders() })
+        case 'error':
+          return NextResponse.json({
+            success: false,
+            error: 'Failed to validate device',
+            code: 'DEVICE_LOOKUP_FAILED'
+          }, { status: 500 })
+        default: {
+          const exhaustive: never = validation
+          throw new Error(`Unhandled device validation result: ${String(exhaustive)}`)
+        }
+      }
     }
 
     // Process events
     const result = await processEvents(finalUserId, deviceUuid, events)
 
-    // The upsert itself failed — nothing was stored. Answering success:true
-    // here would make the extension delete the batch it just queued (it
-    // treats HTTP 200 success:true as "safe to drop"), silently losing the
-    // events. A 500 makes it keep the batch and retry with backoff.
+    // The upsert itself (or pre-insert DB check) failed — nothing was stored.
+    // Answering success:true here would make the extension delete the batch it
+    // just queued (it treats HTTP 200 success:true as "safe to drop"), silently
+    // losing the events. 503/500 makes it keep the batch and retry with backoff.
     if (result.insertFailed) {
+      if (result.dbUnavailable) {
+        return NextResponse.json({
+          success: false,
+          error: 'Service temporarily unavailable, please retry.',
+          code: 'EVENT_INSERT_FAILED'
+        }, { status: 503, headers: dbUnavailableHeaders() })
+      }
       return NextResponse.json({
         success: false,
         error: 'Failed to store events',
@@ -664,30 +757,32 @@ export async function POST(request: NextRequest) {
     // the deferred work below uses it to gate everything that reads this
     // user's fresh totals.
     let scoresRecalculated = false
+    let recalculatedEvents: Awaited<ReturnType<typeof recalculateUserScore>>['events']
     if (result.processed > 0) {
-      const { scoresStale } = await recalculateUserScore(supabase, finalUserId)
-      if (scoresStale) {
+      const recalc = await recalculateUserScore(supabase, finalUserId)
+      if (recalc.scoresStale) {
         console.error(`[Extension Sync] Score recalculation failed for user ${finalUserId}`)
       } else {
         scoresRecalculated = true
-        // Read the totals recalculateUserScore just upserted so the
-        // response carries the same numbers the dashboard shows (it only
-        // returns a staleness flag, not the totals). The extension snaps
-        // its optimistic local preview to these authoritative totals. Best
-        // effort: on read error or missing row the field is simply omitted
-        // and the extension keeps its preview. None of the deferred work
-        // below writes THIS user's user_scores row (the referral reward
-        // credits the referrer), so reading before it runs returns the
-        // same values the old post-work read did.
-        const { data: scoreRow, error: scoreReadError } = await supabase
-          .from('user_scores')
-          .select('total_score, today_score')
-          .eq('user_id', finalUserId)
-          .maybeSingle()
-        if (!scoreReadError && scoreRow) {
+        recalculatedEvents = recalc.events
+        if (recalc.scores) {
           serverScore = {
-            totalScore: Math.round(Number(scoreRow.total_score ?? 0)),
-            todayScore: Math.round(Number(scoreRow.today_score ?? 0))
+            totalScore: Math.round(Number(recalc.scores.totalScore)),
+            todayScore: Math.round(Number(recalc.scores.todayScore))
+          }
+        } else {
+          // Fallback read when recalculateUserScore did not return in-process
+          // totals (e.g. legacy SQL RPC mode).
+          const { data: scoreRow, error: scoreReadError } = await supabase
+            .from('user_scores')
+            .select('total_score, today_score')
+            .eq('user_id', finalUserId)
+            .maybeSingle()
+          if (!scoreReadError && scoreRow) {
+            serverScore = {
+              totalScore: Math.round(Number(scoreRow.total_score ?? 0)),
+              todayScore: Math.round(Number(scoreRow.today_score ?? 0))
+            }
           }
         }
       }
@@ -697,26 +792,26 @@ export async function POST(request: NextRequest) {
     // reward, and the board rank snapshot are all deduped server-side,
     // safe to run on every sync — and none of them feeds this response,
     // which the dashboard's sync handshake blocks on. after() defers them
-    // past the response. Score notifications and achievements read THIS
-    // user's totals, so they stay gated on a fresh recalculation. The
-    // referral grant deliberately is not: the reward credits the REFERRER,
-    // and gating it on processed > 0 is exactly what let a missed first
-    // grant stay missed forever — a duplicate batch reports processed === 0
-    // ("all events already exist"), so the retry must ride those heartbeats
-    // too. The helper is told whether this sync ingested anything so a bare
-    // handshake still can't activate a recruit with no stored events. The
-    // original order is preserved (the snapshot re-diffs everyone's rank,
-    // so it must see the referral grant's effect on the referrer's score);
-    // each step is isolated so one failure can't starve the rest.
+    // past the response. Reuse the already-fetched event history and score/rank
+    // snapshot so achievements never triggers a second full-history events_raw scan.
+    const knownTotalScore = serverScore?.totalScore
     after(async () => {
       if (scoresRecalculated) {
+        let scoreAndRank: Awaited<ReturnType<typeof evaluateScoreNotifications>> = null
         try {
-          await evaluateScoreNotifications(supabase, finalUserId)
+          scoreAndRank = await evaluateScoreNotifications(
+            supabase,
+            finalUserId,
+            knownTotalScore !== undefined ? { totalScore: knownTotalScore } : undefined
+          )
         } catch (error) {
           console.error(`[Extension Sync] Deferred score notifications failed for user ${finalUserId}:`, error)
         }
         try {
-          await evaluateAchievements(supabase, finalUserId)
+          await evaluateAchievements(supabase, finalUserId, {
+            ...(recalculatedEvents ? { events: recalculatedEvents } : {}),
+            ...(scoreAndRank ? { scoreAndRank } : {})
+          })
         } catch (error) {
           console.error(`[Extension Sync] Deferred achievements evaluation failed for user ${finalUserId}:`, error)
         }
@@ -731,12 +826,9 @@ export async function POST(request: NextRequest) {
       }
       // Snapshot when standings could have moved: this user's totals were
       // just recalculated, or the grant just credited the referrer.
+      // Throttled inside refreshLeaderboardSnapshot to prevent per-sync storms.
       if (scoresRecalculated || (awardedPoints ?? 0) > 0) {
         try {
-          // Rank snapshots + demotion notifications moved off the
-          // leaderboard GET (which is now read-only): a fresh score can
-          // shift everyone's rank, so the whole board standing is
-          // re-diffed here on the write path.
           await refreshLeaderboardSnapshot(supabase)
         } catch (error) {
           console.error('[Extension Sync] Deferred leaderboard snapshot failed:', error)
@@ -761,6 +853,12 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('[Extension Sync] POST error:', error)
+    if (isDbUnavailableError(error)) {
+      return NextResponse.json({
+        success: false,
+        error: 'Service temporarily unavailable, please retry.'
+      }, { status: 503, headers: dbUnavailableHeaders() })
+    }
     return NextResponse.json({
       success: false,
       error: 'Internal server error'
@@ -786,11 +884,21 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Only the owner can deactivate their device
-    const { data: device } = await supabase
+    const { data: device, error: lookupError } = await supabase
       .from('user_devices')
       .select('user_id')
       .eq('device_uuid', deviceUuid)
       .maybeSingle()
+
+    if (lookupError) {
+      if (isDbUnavailableError(lookupError)) {
+        return NextResponse.json(
+          { success: false, error: 'Service temporarily unavailable, please retry.' },
+          { status: 503, headers: dbUnavailableHeaders() }
+        )
+      }
+      throw lookupError
+    }
 
     if (!device) {
       return NextResponse.json({ success: false, error: 'Device not found' }, { status: 404 })
@@ -807,12 +915,26 @@ export async function DELETE(request: NextRequest) {
       })
       .eq('device_uuid', deviceUuid)
 
-    if (error) throw error
+    if (error) {
+      if (isDbUnavailableError(error)) {
+        return NextResponse.json(
+          { success: false, error: 'Service temporarily unavailable, please retry.' },
+          { status: 503, headers: dbUnavailableHeaders() }
+        )
+      }
+      throw error
+    }
 
     return NextResponse.json({ success: true })
 
   } catch (error) {
     console.error('[Extension Sync] DELETE error:', error)
+    if (isDbUnavailableError(error)) {
+      return NextResponse.json({
+        success: false,
+        error: 'Service temporarily unavailable, please retry.'
+      }, { status: 503, headers: dbUnavailableHeaders() })
+    }
     return NextResponse.json({
       success: false,
       error: 'Internal server error'

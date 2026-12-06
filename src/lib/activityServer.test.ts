@@ -36,18 +36,44 @@ interface RecordedQuery {
   eq: Array<[string, unknown]>
   gte?: string
   lt?: string
-  ranges: Array<[number, number]>
+  or?: string
+  limit?: number
 }
 
-/** events_raw stand-in: applies the timestamp window and .range() paging
- *  the way PostgREST would, and records what was asked for. */
+function compareEventIds(a: number | string, b: number | string): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b
+  return String(a).localeCompare(String(b))
+}
+
+function parseKeysetOr(filter: string): { timestamp: string; id: number | string } | null {
+  const match = filter.match(
+    /^timestamp\.gt\.([^,]+),and\(timestamp\.eq\.([^,]+),id\.gt\.([^)]+)\)$/
+  )
+  if (!match || match[1] !== match[2]) return null
+  const numericId = Number(match[3])
+  return {
+    timestamp: match[1],
+    id: Number.isFinite(numericId) && String(numericId) === match[3] ? numericId : match[3]
+  }
+}
+
+/** events_raw stand-in: applies the timestamp window and (timestamp, id)
+ *  keyset cursor paging the way PostgREST + Postgres would. */
 function eventsClient(rows: ScoreEventWithTimestamp[], error: string | null = null) {
   const queries: RecordedQuery[] = []
-  const sorted = [...rows].sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)))
+  const withIds = rows.map((row, index) => ({
+    ...row,
+    id: row.id ?? index + 1
+  }))
+  const sorted = [...withIds].sort((a, b) => {
+    const tsDiff = Date.parse(String(a.timestamp)) - Date.parse(String(b.timestamp))
+    if (tsDiff !== 0) return tsDiff
+    return compareEventIds(a.id, b.id)
+  })
   const client = {
     from: (table: string) => {
       expect(table).toBe('events_raw')
-      const query: RecordedQuery = { eq: [], ranges: [] }
+      const query: RecordedQuery = { eq: [] }
       queries.push(query)
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const builder: any = {
@@ -64,15 +90,25 @@ function eventsClient(rows: ScoreEventWithTimestamp[], error: string | null = nu
           query.lt = value
           return builder
         },
+        or: (filter: string) => {
+          query.or = filter
+          return builder
+        },
         order: () => builder,
-        range: async (from: number, to: number) => {
-          query.ranges.push([from, to])
+        limit: async (count: number) => {
+          query.limit = count
           if (error) return { data: null, error: { message: error } }
+          const cursor = query.or ? parseKeysetOr(query.or) : null
           const inWindow = sorted.filter((row) => {
             const ts = Date.parse(String(row.timestamp))
-            return ts >= Date.parse(query.gte!) && ts < Date.parse(query.lt!)
+            if (ts < Date.parse(query.gte!) || ts >= Date.parse(query.lt!)) {
+              return false
+            }
+            if (!cursor) return true
+            const cursorTs = Date.parse(cursor.timestamp)
+            return ts > cursorTs || (ts === cursorTs && compareEventIds(row.id, cursor.id) > 0)
           })
-          return { data: inWindow.slice(from, to + 1), error: null }
+          return { data: inWindow.slice(0, count), error: null }
         }
       }
       /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -172,17 +208,30 @@ describe('fetchDailyActivity', () => {
     expect(days?.[2].score).toBeGreaterThan(0)
   })
 
-  it('pages past the PostgREST row cap', async () => {
-    const rows = Array.from({ length: 1_500 }, (_, i) =>
-      heartbeat(new Date(Date.parse('2026-12-02T00:00:00.000Z') + i * 5_000).toISOString(), 5_000)
-    )
+  it('pages past the PostgREST row cap with keyset cursors (including ties on timestamp)', async () => {
+    const boundaryTs = '2026-12-02T01:23:15.000Z'
+    const rows = Array.from({ length: 1_500 }, (_, i) => {
+      // Force a timestamp tie straddling the 1000-row page boundary.
+      const ts =
+        i >= 998 && i <= 1002
+          ? boundaryTs
+          : new Date(Date.parse('2026-12-02T00:00:00.000Z') + i * 5_000).toISOString()
+      return {
+        ...heartbeat(ts, 5_000),
+        id: i === 1003 ? 50 : i + 100 // id drops after boundary timestamp advances
+      }
+    })
     const { client, queries } = eventsClient(rows)
     const days = await fetchDailyActivity(client, 42, 2, NOW)
 
-    expect(queries.flatMap((q) => q.ranges)).toEqual([
-      [0, 999],
-      [1000, 1999]
-    ])
+    expect(queries).toHaveLength(2)
+    expect(queries[0].or).toBeUndefined()
+    expect(queries[0].limit).toBe(1000)
+    expect(queries[1].gte).toBe(boundaryTs)
+    expect(queries[1].or).toBe(
+      `timestamp.gt.${boundaryTs},and(timestamp.eq.${boundaryTs},id.gt.1099)`
+    )
+    expect(queries[1].limit).toBe(1000)
     expect(days?.[0].score).toBe(scoreFromEvents(rows))
   })
 

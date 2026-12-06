@@ -2,10 +2,20 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 export type EventsIdentityColumn = 'twitter_user_id' | 'user_id'
 
+type ProbeOutcome = 'supported' | 'unsupported' | 'error'
+
 let cachedColumn: EventsIdentityColumn | null | undefined
 let inflight: Promise<EventsIdentityColumn | null> | null = null
 let cachedUserIdUuidMode: boolean | undefined
 let userIdUuidInflight: Promise<boolean> | null = null
+
+/** Reset module-level probe cache (intended for tests). */
+export function resetEventsIdentityCache(): void {
+  cachedColumn = undefined
+  inflight = null
+  cachedUserIdUuidMode = undefined
+  userIdUuidInflight = null
+}
 
 function isUnsupportedColumnError(message: string) {
   const m = message.toLowerCase()
@@ -16,10 +26,10 @@ function isUnsupportedColumnError(message: string) {
   )
 }
 
-async function canFilterColumn(
+async function probeColumn(
   supabase: SupabaseClient,
   column: EventsIdentityColumn
-) {
+): Promise<ProbeOutcome> {
   // Use a sentinel ID that should never match a real user row.
   const { error } = await supabase
     .from('events_raw')
@@ -27,35 +37,44 @@ async function canFilterColumn(
     .eq(column, -1)
     .limit(1)
 
-  if (!error) return true
-  if (isUnsupportedColumnError(error.message || '')) return false
+  if (!error) return 'supported'
+  if (isUnsupportedColumnError(error.message || '')) return 'unsupported'
 
-  // For unknown errors, be conservative and treat as unsupported.
   console.warn(`[eventsIdentity] Probe failed for ${column}:`, error.message)
-  return false
+  return 'error'
 }
 
-async function userIdAcceptsUuidValue(supabase: SupabaseClient) {
+async function userIdAcceptsUuidValue(supabase: SupabaseClient): Promise<boolean> {
   if (cachedUserIdUuidMode !== undefined) return cachedUserIdUuidMode
   if (userIdUuidInflight) return userIdUuidInflight
 
-  userIdUuidInflight = (async () => {
+  const run = (async (): Promise<boolean> => {
     const { error } = await supabase
       .from('events_raw')
       .select('id')
       .eq('user_id', '00000000-0000-0000-0000-000000000000')
       .limit(1)
 
-    if (!error) return true
-    if (isUnsupportedColumnError(error.message || '')) return false
+    if (!error) {
+      cachedUserIdUuidMode = true
+      return true
+    }
+    if (isUnsupportedColumnError(error.message || '')) {
+      cachedUserIdUuidMode = false
+      return false
+    }
 
+    // Transient DB error: do NOT cache false for the lifetime of the instance.
     console.warn('[eventsIdentity] UUID probe failed for user_id:', error.message)
     return false
   })()
 
-  cachedUserIdUuidMode = await userIdUuidInflight
-  userIdUuidInflight = null
-  return cachedUserIdUuidMode
+  userIdUuidInflight = run
+  try {
+    return await run
+  } finally {
+    if (userIdUuidInflight === run) userIdUuidInflight = null
+  }
 }
 
 export function toCompatUserUuid(userId: number) {
@@ -72,6 +91,9 @@ export function toCompatUserUuid(userId: number) {
  * Priority:
  * 1) twitter_user_id (legacy column seen in some Supabase projects)
  * 2) user_id (expected by current migrations)
+ *
+ * Transient DB errors are never cached so a cold-start outage cannot poison
+ * an instance permanently after Postgres recovers.
  */
 export async function getEventsIdentityColumn(
   supabase: SupabaseClient
@@ -79,15 +101,45 @@ export async function getEventsIdentityColumn(
   if (cachedColumn !== undefined) return cachedColumn
   if (inflight) return inflight
 
-  inflight = (async () => {
-    if (await canFilterColumn(supabase, 'twitter_user_id')) return 'twitter_user_id'
-    if (await canFilterColumn(supabase, 'user_id')) return 'user_id'
-    return null
+  const run = (async (): Promise<EventsIdentityColumn | null> => {
+    const twitterProbe = await probeColumn(supabase, 'twitter_user_id')
+    switch (twitterProbe) {
+      case 'supported':
+        cachedColumn = 'twitter_user_id'
+        return 'twitter_user_id'
+      case 'error':
+        return null
+      case 'unsupported':
+        break
+      default: {
+        const exhaustive: never = twitterProbe
+        throw new Error(`Unhandled probe outcome: ${String(exhaustive)}`)
+      }
+    }
+
+    const userIdProbe = await probeColumn(supabase, 'user_id')
+    switch (userIdProbe) {
+      case 'supported':
+        cachedColumn = 'user_id'
+        return 'user_id'
+      case 'unsupported':
+        cachedColumn = null
+        return null
+      case 'error':
+        return null
+      default: {
+        const exhaustive: never = userIdProbe
+        throw new Error(`Unhandled probe outcome: ${String(exhaustive)}`)
+      }
+    }
   })()
 
-  cachedColumn = await inflight
-  inflight = null
-  return cachedColumn
+  inflight = run
+  try {
+    return await run
+  } finally {
+    if (inflight === run) inflight = null
+  }
 }
 
 export async function applyEventsUserEq<T>(
@@ -127,4 +179,3 @@ export async function buildEventsUserInsertFields(
 
   return { user_id: userId }
 }
-

@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getEventsIdentityColumn } from './eventsIdentity'
-import { fetchAllEventPages } from './eventsFetch'
+import {
+  applyEventKeysetCursor,
+  ensureEventKeysetSelect,
+  fetchAllEventPagesByCursor
+} from './eventsFetch'
 import { fetchActiveSeasonWindow, type SeasonWindowMs } from './seasonServer'
 import { buildRollupWriteColumns, computeUserStatsRollup } from './userStats'
 import type { RankedTool } from './topTools'
@@ -47,11 +51,21 @@ export type ScoreEvent = {
 }
 
 export type ScoreEventWithTimestamp = ScoreEvent & {
+  id?: number | string | null
   timestamp?: string | null
 }
 
+/** Canonical column list for full-history events_raw reads so every caller
+ *  shares one query shape and carries the (timestamp, id) keyset columns. */
+export const EVENTS_RAW_SCORE_SELECT =
+  'id, timestamp, domain, active_ms, total_ms, visits'
+
 export type RecalculateUserScoreResult = {
   scoresStale: boolean
+  /** Fresh totals written to user_scores when computed in-process. */
+  scores?: { totalScore: number; todayScore: number }
+  /** Full ordered event history fetched during recalculation, reusable by post-sync work. */
+  events?: ScoreEventWithTimestamp[]
 }
 
 type ScoreWindow = {
@@ -386,23 +400,28 @@ export function calculateScoreBuckets(
 export async function fetchAllUserEvents(
   supabase: SupabaseClient,
   userId: number,
-  select = 'active_ms, total_ms, visits, timestamp, domain'
+  select = EVENTS_RAW_SCORE_SELECT
 ): Promise<{ events: ScoreEventWithTimestamp[] | null; column: string | null }> {
   const column = await getEventsIdentityColumn(supabase)
   if (!column) return { events: null, column: null }
 
-  const { rows, error, truncated } = await fetchAllEventPages<ScoreEventWithTimestamp>(
-    (from, to) =>
-      supabase
-        .from('events_raw')
-        .select(select)
-        .eq(column, userId)
-        .order('timestamp', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to) as PromiseLike<{
-          data: ScoreEventWithTimestamp[] | null
-          error: { message: string } | null
-        }>
+  const effectiveSelect = ensureEventKeysetSelect(select)
+
+  const { rows, error, truncated } = await fetchAllEventPagesByCursor<ScoreEventWithTimestamp>(
+    (cursor, pageSize) =>
+      applyEventKeysetCursor(
+        supabase
+          .from('events_raw')
+          .select(effectiveSelect)
+          .eq(column, userId)
+          .order('timestamp', { ascending: true })
+          .order('id', { ascending: true }),
+        cursor,
+        pageSize
+      ) as unknown as PromiseLike<{
+        data: ScoreEventWithTimestamp[] | null
+        error: { message: string } | null
+      }>
   )
 
   if (error) {
@@ -436,7 +455,10 @@ async function fetchUserBonusScore(
   return Number.isFinite(bonus) && bonus > 0 ? bonus : 0
 }
 
-async function recalculateUserScoreFallback(supabase: SupabaseClient, userId: number) {
+async function recalculateUserScoreFallback(
+  supabase: SupabaseClient,
+  userId: number
+): Promise<RecalculateUserScoreResult> {
   const [{ events, column }, seasonLookup, bonusScore] = await Promise.all([
     fetchAllUserEvents(supabase, userId),
     fetchActiveSeasonWindow(supabase),
@@ -447,19 +469,20 @@ async function recalculateUserScoreFallback(supabase: SupabaseClient, userId: nu
     console.warn(
       `[Scoring] No compatible events_raw user column for fallback score calc (user ${userId})`
     )
-    return false
+    return { scoresStale: true }
   }
-  if (events === null) return false
+  if (events === null) return { scoresStale: true }
 
   const now = new Date()
   const scoreBuckets = calculateScoreBuckets(events, now, seasonLookup.window)
+  const totalScore = scoreBuckets.totalScore + bonusScore
 
   const nowIso = now.toISOString()
   const payload: Record<string, number | string | RankedTool[]> = {
     user_id: userId,
     // Lifetime total carries the referral bonus; today/week/month/season
     // buckets stay pure event competition.
-    total_score: scoreBuckets.totalScore + bonusScore,
+    total_score: totalScore,
     today_score: scoreBuckets.todayScore,
     week_score: scoreBuckets.weekScore,
     month_score: scoreBuckets.monthScore,
@@ -508,10 +531,17 @@ async function recalculateUserScoreFallback(supabase: SupabaseClient, userId: nu
 
   if (upsertError) {
     console.error('[Scoring] Fallback score upsert failed:', upsertError)
-    return false
+    return { scoresStale: true }
   }
 
-  return true
+  return {
+    scoresStale: false,
+    scores: {
+      totalScore,
+      todayScore: scoreBuckets.todayScore
+    },
+    events
+  }
 }
 
 export async function recalculateUserScore(
@@ -534,8 +564,7 @@ export async function recalculateUserScore(
       console.error('[Scoring] Failed to recalculate user score via RPC:', scoreError)
     }
 
-    const fallbackOk = await recalculateUserScoreFallback(supabase, userId)
-    return { scoresStale: !fallbackOk }
+    return await recalculateUserScoreFallback(supabase, userId)
   } catch (error) {
     console.error('[Scoring] Error recalculating user score:', error)
     return { scoresStale: true }

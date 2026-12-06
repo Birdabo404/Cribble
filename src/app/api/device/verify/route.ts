@@ -1,8 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabaseServer'
+import { dbUnavailableHeaders, isDbUnavailableError } from '@/lib/dbAvailability'
 import { checkRateLimit, createRateLimitResponse, rateLimitConfigs } from '@/lib/rateLimit'
 
-const supabase = createServiceClient()
+const DEVICE_VERIFY_TIMEOUT_MS = 5_000
+const supabase = createServiceClient({ timeoutMs: DEVICE_VERIFY_TIMEOUT_MS })
+
+function unavailableVerifyResponse() {
+  return NextResponse.json({
+    success: false,
+    verified: false,
+    isActive: false,
+    error: 'Service temporarily unavailable. Please retry.'
+  }, { status: 503, headers: dbUnavailableHeaders() })
+}
 
 // OPTIONS - Handle CORS preflight requests (middleware handles CORS)
 export async function OPTIONS() {
@@ -62,6 +73,9 @@ export async function GET(request: NextRequest) {
     // by self-unlinking and dropping its sync token.
     if (deviceError && deviceError.code !== 'PGRST116') {
       console.error('[Device Verify] Database error:', deviceError)
+      if (isDbUnavailableError(deviceError)) {
+        return unavailableVerifyResponse()
+      }
       return NextResponse.json({
         success: false,
         verified: false,
@@ -107,6 +121,9 @@ export async function GET(request: NextRequest) {
 
   } catch (error) {
     console.error('[Device Verify] GET error:', error)
+    if (isDbUnavailableError(error)) {
+      return unavailableVerifyResponse()
+    }
     return NextResponse.json({
       success: false,
       verified: false,
@@ -165,6 +182,9 @@ export async function POST(request: NextRequest) {
       }
       
       console.error('[Device Verify] Database error:', error)
+      if (isDbUnavailableError(error)) {
+        return unavailableVerifyResponse()
+      }
       return NextResponse.json({ 
         success: false, 
         error: 'Database query failed',
@@ -189,6 +209,9 @@ export async function POST(request: NextRequest) {
     
   } catch (error) {
     console.error('[Device Verify] Error:', error)
+    if (isDbUnavailableError(error)) {
+      return unavailableVerifyResponse()
+    }
     return NextResponse.json({ 
       success: false, 
       error: 'Internal server error',

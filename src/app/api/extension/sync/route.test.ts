@@ -1,7 +1,9 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { evaluateAchievements } from '@/lib/achievementsServer'
 import { DEVICE_TOKEN_HEADER, hashDeviceSyncToken } from '@/lib/deviceToken'
 import { refreshLeaderboardSnapshot } from '@/lib/leaderboardSnapshot'
+import { evaluateScoreNotifications } from '@/lib/notifications'
 import { maybeGrantReferralReward } from '@/lib/referrals'
 import { recalculateUserScore } from '@/lib/scoring'
 
@@ -21,12 +23,16 @@ interface MockState {
   device: DeviceRow | null
   deviceUpdates: Array<Record<string, unknown>>
   userUpdates: Array<Record<string, unknown>>
+  deviceSelectCount: number
+  userScoresSelectCount: number
   /** Injected transient failure for the user_devices select. */
   deviceLookupError: { code?: string; message: string } | null
+  /** Injected failure for the 24h cumulative events_raw select. */
+  usage24hError: { code?: string; message: string } | null
   /** Rows the pre-insert dedupe select reports as already stored. */
   existingEventRows: Array<{ domain: string; timestamp: string }>
   /** Injected failure for the events_raw upsert. */
-  eventsUpsertError: { message: string } | null
+  eventsUpsertError: { code?: string; message: string } | null
   /** Row returned by the user_scores select after recalculation. */
   userScoresRow: { total_score: number; today_score: number } | null
 }
@@ -37,7 +43,10 @@ const { state, rpcMock, sessionMock, supabaseMock } = vi.hoisted(() => {
     device: null,
     deviceUpdates: [],
     userUpdates: [],
+    deviceSelectCount: 0,
+    userScoresSelectCount: 0,
     deviceLookupError: null,
+    usage24hError: null,
     existingEventRows: [],
     eventsUpsertError: null,
     userScoresRow: null
@@ -53,6 +62,7 @@ const { state, rpcMock, sessionMock, supabaseMock } = vi.hoisted(() => {
 
   function resolveQuery(ctx: QueryContext): { data: unknown; error: unknown } {
     if (ctx.table === 'user_devices' && ctx.op === 'select') {
+      state.deviceSelectCount += 1
       if (state.deviceLookupError) {
         return { data: null, error: state.deviceLookupError }
       }
@@ -89,6 +99,7 @@ const { state, rpcMock, sessionMock, supabaseMock } = vi.hoisted(() => {
       // The dedupe query filters .in('timestamp', …); the 24h usage query
       // does not. Only the former sees "already stored" rows.
       if (ctx.usedIn) return { data: state.existingEventRows, error: null }
+      if (state.usage24hError) return { data: null, error: state.usage24hError }
       return { data: [], error: null }
     }
 
@@ -100,6 +111,7 @@ const { state, rpcMock, sessionMock, supabaseMock } = vi.hoisted(() => {
     }
 
     if (ctx.table === 'user_scores' && ctx.op === 'select') {
+      state.userScoresSelectCount += 1
       return { data: state.userScoresRow, error: null }
     }
 
@@ -277,7 +289,10 @@ beforeEach(() => {
   state.device = null
   state.deviceUpdates = []
   state.userUpdates = []
+  state.deviceSelectCount = 0
+  state.userScoresSelectCount = 0
   state.deviceLookupError = null
+  state.usage24hError = null
   state.existingEventRows = []
   state.eventsUpsertError = null
   state.userScoresRow = null
@@ -289,6 +304,8 @@ beforeEach(() => {
   // see only their own sync.
   vi.mocked(maybeGrantReferralReward).mockClear()
   vi.mocked(refreshLeaderboardSnapshot).mockClear()
+  vi.mocked(evaluateAchievements).mockClear()
+  vi.mocked(evaluateScoreNotifications).mockClear()
 })
 
 describe('POST /api/extension/sync — relink / account switch', () => {
@@ -449,11 +466,100 @@ describe('POST /api/extension/sync — transient failures and serverScore', () =
     const body = await response.json()
 
     expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('30')
     expect(body.success).toBe(false)
     expect(body.code).toBe('DEVICE_LOOKUP_FAILED')
     // The request never fell through to registration or ingestion.
     expect(rpcMock).not.toHaveBeenCalled()
     expect(state.userUpdates.length).toBe(0)
+  })
+
+  it('returns 503 with Retry-After when the events upsert hits a DB timeout or pool error', async () => {
+    bindActiveDevice()
+    state.eventsUpsertError = {
+      code: 'PGRST003',
+      message: 'Timed out acquiring connection from connection pool'
+    }
+
+    const response = await POST(
+      makeSyncRequest({
+        userId: NEW_USER,
+        token: 'new-account-token',
+        events: [makeVisitEvent(Date.now() - 60_000)]
+      })
+    )
+    const body = await response.json()
+
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('30')
+    expect(body.success).toBe(false)
+    expect(body.code).toBe('EVENT_INSERT_FAILED')
+    expect(state.deviceUpdates.length).toBe(0)
+    expect(state.userUpdates.length).toBe(0)
+  })
+
+  it('returns 503 with Retry-After when the 24h cumulative query times out instead of silently dropping events', async () => {
+    bindActiveDevice()
+    state.usage24hError = {
+      code: '57014',
+      message: 'canceling statement due to statement timeout'
+    }
+
+    const response = await POST(
+      makeSyncRequest({
+        userId: NEW_USER,
+        token: 'new-account-token',
+        events: [makeVisitEvent(Date.now() - 60_000)]
+      })
+    )
+    const body = await response.json()
+
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('30')
+    expect(body.success).toBe(false)
+    expect(body.code).toBe('EVENT_INSERT_FAILED')
+  })
+
+  it('skips redundant Path 1 user_devices validation and reuses recalculated scores/events in after()', async () => {
+    bindActiveDevice()
+    const preloadedEvents = [
+      { id: 1, timestamp: new Date(Date.now() - 60_000).toISOString(), domain: 'chatgpt.com', active_ms: 0, total_ms: 0, visits: 1 }
+    ]
+    vi.mocked(recalculateUserScore).mockResolvedValueOnce({
+      scoresStale: false,
+      scores: { totalScore: 2500.4, todayScore: 120.6 },
+      events: preloadedEvents
+    })
+    vi.mocked(evaluateScoreNotifications).mockResolvedValueOnce({
+      totalScore: 2500,
+      rank: 4
+    })
+
+    const response = await POST(
+      makeSyncRequest({
+        userId: NEW_USER,
+        token: 'new-account-token',
+        events: [makeVisitEvent(Date.now() - 60_000)]
+      })
+    )
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.serverScore).toEqual({ totalScore: 2500, todayScore: 121 })
+    // Path 1 verified active binding in the initial lookup: only 1 user_devices select.
+    expect(state.deviceSelectCount).toBe(1)
+    // In-process scores avoided re-reading user_scores.
+    expect(state.userScoresSelectCount).toBe(0)
+
+    await vi.waitFor(() => {
+      expect(evaluateScoreNotifications).toHaveBeenCalledWith(supabaseMock, NEW_USER, {
+        totalScore: 2500
+      })
+      expect(evaluateAchievements).toHaveBeenCalledWith(supabaseMock, NEW_USER, {
+        events: preloadedEvents,
+        scoreAndRank: { totalScore: 2500, rank: 4 }
+      })
+    })
   })
 
   it('returns 500 EVENT_INSERT_FAILED when the events upsert errors', async () => {
