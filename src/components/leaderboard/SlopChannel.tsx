@@ -135,6 +135,7 @@ export default function SlopChannel({ muted, onStatus }: SlopChannelProps) {
       video.removeEventListener('ended', onEnded)
       video.removeEventListener('error', onError)
       video.removeEventListener('loadedmetadata', onLoadedMetadata)
+      video.muted = true
       video.pause()
       video.removeAttribute('src')
       video.load()
