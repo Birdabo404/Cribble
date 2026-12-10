@@ -30,7 +30,8 @@ describe('HomeFooter guardrails', () => {
     expect(codeOnly).toContain('overflow: hidden;')
     expect(codeOnly).toContain('background-clip: text;')
     expect(codeOnly).toContain('-webkit-background-clip: text;')
-    expect(codeOnly).toContain('linear-gradient(')
+    expect(codeOnly).toMatch(/linear-gradient\(\s*to bottom,\s*transparent 0%/)
+    expect(codeOnly).not.toContain('var(--lx-sheet)')
   })
 
   it('respects #107 Firefox performance constraints (no blur, backdrop-filter, shadows, or animations)', () => {

@@ -86,10 +86,12 @@ export function HomeFooter() {
           white-space: nowrap;
           margin-bottom: -0.25em;
           background-image: linear-gradient(
-            180deg,
-            var(--lx-sheet) 8%,
-            rgb(var(--accent-rgb) / 0.25) 44%,
-            var(--lx-signal) 86%
+            to bottom,
+            transparent 0%,
+            transparent 16%,
+            rgb(var(--accent-rgb) / 0.08) 30%,
+            rgb(var(--accent-rgb) / 0.38) 50%,
+            var(--lx-signal) 76%
           );
           background-clip: text;
           -webkit-background-clip: text;
