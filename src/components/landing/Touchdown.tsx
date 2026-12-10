@@ -12,23 +12,9 @@
 // observer looks up to freeze the ribbon when the sheet scrolls away.
 
 import { CSSProperties, useRef } from 'react'
-import Link from 'next/link'
-import { landingSmoother } from '@/lib/landingMotion'
 import { HeroCta } from './hero/HeroCta'
 import { MobiusGap } from './MobiusGap'
 import { Stage, useMaskedLines } from './scrollFx'
-
-const CELL = 'flex items-center py-3.5 border-[color:var(--lx-line)]'
-const LINK =
-  'text-[color:var(--lx-ink-dim)] transition-colors hover:text-[color:var(--lx-ink)]'
-
-/** scrollTo must go through the smoother when it's active — native smooth
- *  scroll fights the transform-based smoothing. */
-function backToOrbit() {
-  const smoother = landingSmoother()
-  if (smoother) smoother.scrollTo(0, true)
-  else window.scrollTo({ top: 0, behavior: 'smooth' })
-}
 
 /** The serif line as a SplitText masked line rise, claimed via data-split
  *  so the stage's own .st reveal skips it (see useMaskedLines). A separate
@@ -55,7 +41,7 @@ export function Touchdown() {
     <section className="relative" data-sec="touchdown">
       {/* An inline-size container so the numeral can size itself to the
           sheet (see .lx-numeral), exactly as the hero's left column does. */}
-      <Stage className="page-zoom-out mx-auto flex w-full max-w-6xl flex-col px-6 pt-20 pb-16 sm:pt-28 md:pt-36 [container-type:inline-size]">
+      <Stage className="page-zoom-out mx-auto flex w-full max-w-6xl flex-col px-6 pt-20 pb-16 sm:pt-28 sm:pb-20 md:pt-36 md:pb-24 [container-type:inline-size]">
         <span
           aria-hidden
           className="st-line block h-px w-full"
@@ -99,37 +85,6 @@ export function Touchdown() {
           style={{ '--d': '320ms' } as CSSProperties}
         >
           <HeroCta />
-        </div>
-
-        {/* Footer-style strip — the hero footer's grammar: cells draw their
-            own left hairline (top hairline when stacked below sm). */}
-        <div
-          className="st mt-[calc(var(--rhythm-3)*2)] flex flex-col border-t border-[color:var(--lx-line)] font-data text-[length:var(--fs-label)] tracking-[0.2em] text-[color:var(--lx-ink-dim)] sm:flex-row sm:items-stretch"
-          style={{ '--d': '420ms' } as CSSProperties}
-        >
-          <div className={`${CELL} gap-x-3 pr-5`}>
-            <span>CRIBBLE · 2026</span>
-            <span aria-hidden>·</span>
-            <Link href="/privacy" className={LINK}>
-              PRIVACY
-            </Link>
-            <span aria-hidden>·</span>
-            <Link href="/status" className={LINK}>
-              STATUS
-            </Link>
-          </div>
-
-          <div
-            className={`${CELL} border-t sm:ml-auto sm:border-l sm:border-t-0 sm:pl-5`}
-          >
-            <button
-              type="button"
-              onClick={backToOrbit}
-              className={`whitespace-nowrap ${LINK}`}
-            >
-              BACK TO ORBIT ↑
-            </button>
-          </div>
         </div>
       </Stage>
     </section>
