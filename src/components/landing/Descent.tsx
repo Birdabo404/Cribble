@@ -20,6 +20,7 @@ import type { LandingLive } from '@/lib/landingLive'
 import { ArenaSection } from './ArenaSection'
 import { CockpitSection } from './CockpitSection'
 import { Contents } from './Contents'
+import { HomeFooter } from './HomeFooter'
 import { HonorsSection } from './HonorsSection'
 import { IdentitySection } from './IdentitySection'
 import { RoadmapSection } from './RoadmapSection'
@@ -59,6 +60,7 @@ export function Descent({
       <HonorsSection />
       <RoadmapSection />
       <Touchdown />
+      <HomeFooter />
 
       <style jsx global>{`
         /* ——— DARK MODE: deep space ——————————————————————————————————
