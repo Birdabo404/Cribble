@@ -836,6 +836,7 @@ function TeamRow({
           <Avatar
             src={team.profile_image}
             char={team.username[0]?.toUpperCase() ?? '?'}
+            handle={team.username}
             imgClassName="h-9 w-9 shrink-0 rounded-md border border-zinc-800 object-cover"
             fallbackClassName="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 font-display text-[11px] text-zinc-400"
           />
@@ -1108,6 +1109,7 @@ function Facepile({ members, count }: { members: TeamBoardMember[]; count: numbe
               <Avatar
                 src={member.profile_image}
                 char={member.username[0]?.toUpperCase() ?? '?'}
+                handle={member.username}
                 imgClassName="h-5 w-5 rounded-full object-cover ring-2 ring-[rgb(var(--lb-panel-bg))]"
                 fallbackClassName="flex h-5 w-5 items-center justify-center rounded-full bg-zinc-800 text-[8px] font-semibold text-zinc-400 ring-2 ring-[rgb(var(--lb-panel-bg))]"
               />
@@ -1171,6 +1173,7 @@ function MemberRow({
           <Avatar
             src={member.profile_image}
             char={member.username[0]?.toUpperCase() ?? '?'}
+            handle={member.username}
             imgClassName="h-7 w-7 shrink-0 rounded-full border border-zinc-800 object-cover"
             fallbackClassName="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 font-display text-[10px] text-zinc-400"
           />
@@ -1327,6 +1330,7 @@ function YourTeamBar({
         <Avatar
           src={team.profile_image}
           char={team.username[0]?.toUpperCase() ?? '?'}
+          handle={team.username}
           imgClassName="h-9 w-9 shrink-0 rounded-md border border-zinc-800 object-cover"
           fallbackClassName="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 font-display text-[11px] text-zinc-400"
         />

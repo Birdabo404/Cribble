@@ -56,6 +56,7 @@ function TeamFace({ team }: { team: TeamIdentity }) {
       <Avatar
         src={team.avatar}
         char={team.username[0]?.toUpperCase() ?? '?'}
+        handle={team.username}
         imgClassName="h-full w-full object-cover"
         fallbackClassName="flex h-full w-full items-center justify-center font-display text-[12px] text-yellow-300"
       />

@@ -171,7 +171,7 @@ function TeamListRow({
   return (
     <li className="space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <AdminAvatar src={team.avatar} alt={team.display_name} size={40} />
+        <AdminAvatar src={team.avatar} alt={team.display_name} handle={team.username} size={40} />
         <div className="min-w-0">
           <Link
             href={`/admin/users/${team.userId}`}

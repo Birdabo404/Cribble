@@ -56,6 +56,7 @@ export function AffiliatesPane({
                 <Avatar
                   src={member.profile_image}
                   char={member.username[0]?.toUpperCase() ?? '?'}
+                  handle={member.username}
                   imgClassName={AVATAR_IMG}
                   fallbackClassName={AVATAR_FALLBACK}
                 />

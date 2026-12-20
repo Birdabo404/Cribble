@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ImageResponse } from 'next/og'
 import { formatScore } from '@/components/dashboard-v2/format'
+import { xAvatarCandidateUrls } from '@/lib/avatarRefresh'
 import {
   gateProfileForViewer,
   loadPublicProfileCached,
@@ -100,15 +101,15 @@ interface Pilot {
 /**
  * Fetch the avatar into a data URL so Satori never blocks on a remote
  * host. twimg stores the blurry 48px `_normal` variant, so try the
- * 400px upgrade first (same swap as leaderboard/Avatar.tsx); a rotted
- * URL falls through every candidate to the monogram tile.
+ * 400px upgrade first, then the stored URL, then the live unavatar
+ * lookup when a valid X handle is available; a dead chain falls back
+ * to the monogram tile.
  */
-async function fetchAvatarDataUrl(src: string | null): Promise<string | null> {
-  if (!src || !/^https:\/\//i.test(src)) return null
-  const upgraded = src.includes('pbs.twimg.com')
-    ? src.replace(/_normal(\.[a-z]+)(\?.*)?$/i, '_400x400$1$2')
-    : src
-  const candidates = upgraded === src ? [src] : [upgraded, src]
+async function fetchAvatarDataUrl(
+  src: string | null,
+  handle?: string | null
+): Promise<string | null> {
+  const candidates = xAvatarCandidateUrls(src, handle)
   for (const url of candidates) {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 4_000)
@@ -148,7 +149,7 @@ async function resolvePilot(rawUsername: string): Promise<Pilot | null> {
     const profile = gateProfileForViewer(result.profile, null)
     if (profile.isPrivate) return null
 
-    const avatarSrc = await fetchAvatarDataUrl(profile.profile_image)
+    const avatarSrc = await fetchAvatarDataUrl(profile.profile_image, profile.username)
     const top = profile.topTools[0]
     return {
       userId: profile.userId,

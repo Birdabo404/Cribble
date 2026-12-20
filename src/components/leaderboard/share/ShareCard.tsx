@@ -25,6 +25,7 @@ import {
   tokenAgentLabel,
   usdDisplayParts
 } from '@/lib/tokenLeaderboard'
+import { isXAvatarUrl, xAvatarRefreshUrl } from '@/lib/avatarRefresh'
 import { medalA, medalFor } from '@/components/leaderboard/types'
 
 export const SHARE_CARD_WIDTH = 1080
@@ -281,14 +282,26 @@ export function ShareCard({
 }): JSX.Element {
   const theme = themeFor(variant, data.rank)
 
-  // ---- avatar: proxied hi-res → proxied original → monogram ---------
+  // ---- avatar: proxied hi-res → proxied original → proxied refresh → monogram --
   // A dead URL must never leave the broken-image glyph in the capture.
-  const [avatarStage, setAvatarStage] = useState<'hi' | 'original' | 'monogram'>('hi')
-  useEffect(() => setAvatarStage('hi'), [data.profileImage])
+  const [avatarStage, setAvatarStage] = useState<'hi' | 'original' | 'refresh' | 'monogram'>('hi')
+  useEffect(() => setAvatarStage('hi'), [data.profileImage, data.username])
 
   const hiSrc = data.profileImage ? proxied(upgraded(data.profileImage)) : null
   const origSrc = data.profileImage ? proxied(data.profileImage) : null
-  const avatarSrc = avatarStage === 'hi' ? hiSrc : avatarStage === 'original' ? origSrc : null
+  const refreshUrl =
+    data.profileImage && isXAvatarUrl(data.profileImage)
+      ? xAvatarRefreshUrl(data.username)
+      : null
+  const refreshSrc = refreshUrl ? proxied(refreshUrl) : null
+  const avatarSrc =
+    avatarStage === 'hi'
+      ? hiSrc
+      : avatarStage === 'original'
+        ? origSrc
+        : avatarStage === 'refresh'
+          ? refreshSrc
+          : null
 
   // ---- QR of the invite link (async; renders once the data URL lands) --
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
@@ -452,9 +465,11 @@ export function ShareCard({
               aria-hidden
               className={`absolute inset-[6px] h-[176px] w-[176px] ${avatarInnerRound} object-cover`}
               onError={() =>
-                setAvatarStage((s) =>
-                  s === 'hi' && hiSrc !== origSrc ? 'original' : 'monogram'
-                )
+                setAvatarStage((s) => {
+                  if (s === 'hi' && hiSrc !== origSrc) return 'original'
+                  if (s !== 'refresh' && refreshSrc) return 'refresh'
+                  return 'monogram'
+                })
               }
             />
           ) : (

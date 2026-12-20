@@ -1116,6 +1116,7 @@ function ApplicationRow({
           <Avatar
             src={app.avatar}
             char={app.username[0]?.toUpperCase() ?? '?'}
+            handle={app.username}
             imgClassName="h-full w-full object-cover"
             fallbackClassName="deck-avatar-fallback"
           />
