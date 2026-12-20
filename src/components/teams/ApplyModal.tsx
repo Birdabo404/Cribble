@@ -365,6 +365,7 @@ export function ApplyModal({
           <Avatar
             src={team.avatar}
             char={team.username[0]?.toUpperCase() ?? '?'}
+            handle={team.username}
             imgClassName="h-10 w-10 shrink-0 rounded-md border border-zinc-800 object-cover"
             fallbackClassName="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 font-display text-[12px] text-yellow-300"
           />

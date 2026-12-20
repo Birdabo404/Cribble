@@ -160,6 +160,7 @@ function RosterRow({
         <Avatar
           src={member.avatar}
           char={member.username[0]?.toUpperCase() ?? '?'}
+          handle={member.username}
           imgClassName="h-full w-full object-cover"
           fallbackClassName="flex h-full w-full items-center justify-center font-display text-[11px] text-zinc-300"
         />

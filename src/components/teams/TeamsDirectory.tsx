@@ -364,6 +364,7 @@ function DirectoryRow({
         <Avatar
           src={team.avatar}
           char={team.username[0]?.toUpperCase() ?? '?'}
+          handle={team.username}
           imgClassName="h-9 w-9 shrink-0 rounded-md border border-zinc-800 object-cover"
           fallbackClassName="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 font-display text-[11px] text-zinc-400"
         />

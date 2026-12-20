@@ -52,7 +52,7 @@ export function Avatar({
 }) {
   const [stage, setStage] = useState<'hi' | 'original' | 'refresh' | 'monogram'>('hi')
 
-  useEffect(() => setStage('hi'), [src])
+  useEffect(() => setStage('hi'), [src, handle])
 
   const hi = src ? upgraded(src, px) : null
   const refresh = src && handle && isXAvatarUrl(src) ? xAvatarRefreshUrl(handle) : null

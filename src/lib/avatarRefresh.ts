@@ -31,3 +31,22 @@ export function xAvatarRefreshUrl(handle: string | null | undefined): string | n
   if (!trimmed || !X_HANDLE.test(trimmed)) return null
   return `https://unavatar.io/x/${trimmed}?fallback=false`
 }
+
+/**
+ * Candidate URLs for server-side avatar fetches (e.g. OG cards): try
+ * the 400px twimg variant, fall back to the stored URL, then try the
+ * live unavatar lookup for rotted X avatars when given a valid handle.
+ */
+export function xAvatarCandidateUrls(
+  src: string | null | undefined,
+  handle?: string | null
+): string[] {
+  if (!src || !/^https:\/\//i.test(src)) return []
+  const upgraded = isXAvatarUrl(src)
+    ? src.replace(/_normal(\.[a-z]+)(\?.*)?$/i, '_400x400$1$2')
+    : src
+  const candidates = upgraded === src ? [src] : [upgraded, src]
+  const refresh = isXAvatarUrl(src) ? xAvatarRefreshUrl(handle) : null
+  if (refresh) candidates.push(refresh)
+  return candidates
+}

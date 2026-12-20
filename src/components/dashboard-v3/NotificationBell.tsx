@@ -249,6 +249,7 @@ function NotificationGlyph({
         <Avatar
           src={team.avatarUrl}
           char={(team.username?.[0] ?? '?').toUpperCase()}
+          handle={team.username}
           imgClassName="h-full w-full object-cover"
           fallbackClassName="flex h-full w-full items-center justify-center font-display text-[11px] text-yellow-300"
         />

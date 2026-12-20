@@ -69,6 +69,7 @@ export function TeamMiniLogo({
         <Avatar
           src={team.logo}
           char={team.name[0]?.toUpperCase() ?? '?'}
+          handle={team.username}
           imgClassName="h-full w-full object-cover"
           fallbackClassName="flex h-full w-full items-center justify-center bg-zinc-900 font-display text-[8px] leading-none text-zinc-300"
         />
