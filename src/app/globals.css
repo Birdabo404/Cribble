@@ -5490,3 +5490,304 @@ html[data-motion='reduced'] *::after {
     animation: none;
   }
 }
+
+/* ============================================================
+   Product UI — the quiet system behind /welcome and the app gate.
+
+   Palette   Neutral ground, surface and ink; one accent (Cribble ember)
+             for the primary action, the current step, a selection and
+             focus. Green only ever means "live" or "done", at icon size.
+   Type      Inter throughout. One title, one heading, body and small.
+             Mono only for text a machine reads: commands, keys, URLs.
+   Surface   One card: flat fill, 1px hairline, 16px corners. Controls
+             are 10px. Never more than one box inside a card.
+   Motion    transform and opacity. Hover lifts, press sinks.
+   ============================================================ */
+:root {
+  --ui-ground: 13 12 12;
+  --ui-surface: 21 20 20;
+  --ui-raised: 32 31 30;
+  --ui-line: 43 41 40;
+  --ui-line-strong: 82 79 76;
+  --ui-ink: 246 245 243;
+  --ui-ink-2: 178 174 170;
+  --ui-ink-3: 141 137 132;
+  --ui-accent: var(--ember-rgb);
+  --ui-accent-text: 255 128 58;
+  --ui-on-accent: 22 10 3;
+  --ui-ok: 78 176 112;
+}
+
+html.light {
+  --ui-ground: 251 251 250;
+  --ui-surface: 255 255 255;
+  --ui-raised: 242 241 240;
+  --ui-line: 229 227 225;
+  --ui-line-strong: 176 172 168;
+  --ui-ink: 23 21 20;
+  --ui-ink-2: 88 84 80;
+  --ui-ink-3: 110 105 100;
+  --ui-accent-text: 189 66 0;
+  --ui-ok: 28 128 72;
+}
+
+@layer components {
+  .ui-page {
+    background: rgb(var(--ui-ground));
+    color: rgb(var(--ui-ink));
+    accent-color: rgb(var(--ui-accent));
+    caret-color: rgb(var(--ui-accent));
+  }
+  .ui-page ::selection {
+    background: rgb(var(--ui-accent) / 0.28);
+  }
+
+  .ui-title {
+    font-size: 28px;
+    line-height: 34px;
+    font-weight: 600;
+    letter-spacing: -0.022em;
+    color: rgb(var(--ui-ink));
+    text-wrap: balance;
+  }
+  .ui-heading {
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+    letter-spacing: -0.006em;
+    color: rgb(var(--ui-ink));
+  }
+  .ui-body {
+    font-size: 15px;
+    line-height: 24px;
+    color: rgb(var(--ui-ink-2));
+    text-wrap: pretty;
+  }
+  .ui-small {
+    font-size: 13px;
+    line-height: 20px;
+    color: rgb(var(--ui-ink-2));
+    text-wrap: pretty;
+  }
+
+  .ui-card {
+    border: 1px solid rgb(var(--ui-line));
+    border-radius: 16px;
+    background: rgb(var(--ui-surface));
+  }
+
+  /* The control behind every button and choice: a state layer that fades in
+     over the fill, a lift on hover, a sink on press. */
+  .ui-press {
+    position: relative;
+    isolation: isolate;
+    transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .ui-press::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: rgb(var(--ui-ink));
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+  }
+  .ui-press:not(:disabled):active {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: 90ms;
+  }
+  .ui-press:not(:disabled):active::before {
+    opacity: 0.09;
+  }
+
+  .ui-btn {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 0 18px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: -0.006em;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .ui-btn-primary {
+    background: rgb(var(--ui-accent));
+    color: rgb(var(--ui-on-accent));
+  }
+  .ui-btn-primary::before {
+    background: rgb(255 255 255);
+  }
+  .ui-btn-secondary {
+    border-color: rgb(var(--ui-line-strong));
+    color: rgb(var(--ui-ink));
+  }
+  .ui-btn:disabled {
+    cursor: not-allowed;
+    border-color: transparent;
+    background: rgb(var(--ui-raised));
+    color: rgb(var(--ui-ink-3));
+  }
+
+  /* Text actions and links: ink with a hairline under it. */
+  .ui-link {
+    color: rgb(var(--ui-ink));
+    text-decoration: underline;
+    text-decoration-color: rgb(var(--ui-line-strong));
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    transition: opacity 150ms ease-out;
+    position: relative;
+  }
+  /* 44px to press without making the line taller. */
+  .ui-link::after {
+    content: '';
+    position: absolute;
+    inset: -12px -4px;
+  }
+  .ui-link:active {
+    opacity: 0.6;
+  }
+
+  .ui-icon-btn {
+    display: inline-flex;
+    height: 44px;
+    width: 44px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    color: rgb(var(--ui-ink-2));
+  }
+
+  /* A choice is the card, pressable. Selection is the accent hairline and
+     the filled check. */
+  .ui-choice {
+    border: 1px solid rgb(var(--ui-line));
+    border-radius: 16px;
+    background: rgb(var(--ui-surface));
+    color: rgb(var(--ui-ink));
+    text-align: left;
+  }
+  .ui-choice[aria-pressed='true'] {
+    border-color: rgb(var(--ui-accent));
+    box-shadow: 0 0 0 1px rgb(var(--ui-accent));
+  }
+  .ui-choice:disabled {
+    cursor: not-allowed;
+    color: rgb(var(--ui-ink-3));
+  }
+
+  .ui-field {
+    min-height: 44px;
+    border: 1px solid rgb(var(--ui-line));
+    border-radius: 10px;
+    background: rgb(var(--ui-ground));
+    color: rgb(var(--ui-ink));
+  }
+
+  .ui-press:focus-visible,
+  .ui-link:focus-visible,
+  .ui-field:focus-visible {
+    outline: 2px solid rgb(var(--ui-accent));
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ui-press:not(:disabled):hover {
+      transform: translateY(-1px);
+    }
+    .ui-press:not(:disabled):hover::before {
+      opacity: 0.06;
+    }
+    .ui-btn-primary:not(:disabled):hover::before {
+      opacity: 0.16;
+    }
+    .ui-choice:not(:disabled):hover {
+      transform: translateY(-2px);
+    }
+    .ui-press:not(:disabled):active,
+    .ui-choice:not(:disabled):active {
+      transform: translateY(1px) scale(0.985);
+    }
+    .ui-link:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+
+  /* Waiting: the familiar arc. */
+  .ui-spinner {
+    animation: ui-spin 900ms linear infinite;
+  }
+  /* Live: one slow ring leaving a still dot. */
+  .ui-live {
+    animation: ui-live 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+  .ui-rise {
+    animation: ui-rise 620ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: var(--ui-delay, 0ms);
+  }
+  .ui-pop {
+    animation: ui-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  @media (min-width: 640px) {
+    .ui-title {
+      font-size: 32px;
+      line-height: 38px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-spinner,
+    .ui-live,
+    .ui-rise,
+    .ui-pop {
+      animation: none;
+    }
+    .ui-live {
+      opacity: 0;
+    }
+    .ui-press,
+    .ui-press:not(:disabled):hover,
+    .ui-press:not(:disabled):active {
+      transform: none;
+      transition: none;
+    }
+  }
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ui-live {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes ui-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}

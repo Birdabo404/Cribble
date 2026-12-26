@@ -446,3 +446,76 @@ export function BrandLovable(p: IconProps) {
     </Stroke>
   )
 }
+
+export function IconShare(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="M12 15V3" />
+      <path d="m7 8 5-5 5 5" />
+      <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+    </Stroke>
+  )
+}
+
+export function IconShuffle(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="m18 14 4 4-4 4" />
+      <path d="m18 2 4 4-4 4" />
+      <path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22" />
+      <path d="M2 6h1.972a4 4 0 0 1 3.6 2.2" />
+      <path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45" />
+    </Stroke>
+  )
+}
+
+export function IconCube(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+      <path d="m3.3 7 8.7 5 8.7-5" />
+      <path d="M12 22V12" />
+    </Stroke>
+  )
+}
+
+export function IconCog(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
+      <circle cx="12" cy="12" r="3" />
+    </Stroke>
+  )
+}
+
+/** Marks a link that opens another site in a new tab. */
+export function IconOpenTab(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="M7 7h10v10" />
+      <path d="M7 17 17 7" />
+    </Stroke>
+  )
+}
+
+export function IconAlert(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 8v4" />
+      <path d="M12 16h.01" />
+    </Stroke>
+  )
+}
+
+export function IconPin({ filled = false, ...p }: IconProps & { filled?: boolean }) {
+  return (
+    <Stroke {...p}>
+      <path d="M12 17v5" />
+      <path
+        d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
+        fill={filled ? 'currentColor' : 'none'}
+      />
+    </Stroke>
+  )
+}
