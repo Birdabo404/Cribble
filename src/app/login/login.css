@@ -1,0 +1,191 @@
+/* /login — a stylesheet rather than styled-jsx so the rules are in place for
+   the server-rendered first paint. */
+
+/* Entrance: a short staggered settle (--d). Transform only: the first frame
+   already shows everything, so there is no blank beat before it runs. */
+@keyframes lg-rise-in {
+  from {
+    transform: translateY(10px);
+  }
+}
+.lg-rise {
+  animation: lg-rise-in 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Invite disclosure: rows ease open; visibility keeps the closed fields out
+   of the tab order. */
+.lg-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s 320ms;
+}
+.lg-fold[data-open='true'] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.lg-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* One focus ring for every control on the page. */
+.lg-focus:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* accent underline under the emphasized serif word */
+.lg-emph::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 2px;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--accent-rgb) / 0.8),
+    rgb(var(--accent-rgb) / 0.08)
+  );
+  box-shadow: 0 0 14px rgb(var(--accent-rgb) / 0.35);
+  pointer-events: none;
+}
+
+.lg-diode {
+  animation: lg-diode 2.2s ease-in-out infinite;
+}
+@keyframes lg-diode {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.8);
+  }
+}
+
+.lg-orbit {
+  animation: lg-orbit-spin 90s linear infinite;
+}
+/* One chord of the ring: a radius-tall box pivoting on the centre,
+   painting only a 1px strip of five dashes along its outer edge.
+   2.83% of the diameter is the chord of 1/111th of the circle. */
+.lg-orbit-chord {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 2.83%;
+  height: 50%;
+  margin-left: -1.415%;
+  transform-origin: 50% 100%;
+  background: repeating-linear-gradient(
+      90deg,
+      rgb(var(--star-rgb) / 0.07) 0 10%,
+      transparent 10% 20%
+    )
+    top / 100% 1px no-repeat;
+}
+@keyframes lg-orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* rejected key — quick lateral shake on the cell row */
+@keyframes lg-shake-kf {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(2px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-3px);
+  }
+  40%,
+  60% {
+    transform: translateX(3px);
+  }
+}
+.lg-shake {
+  animation: lg-shake-kf 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* accepted key — cells ignite one by one (delay set inline) */
+@keyframes lg-cell-grant-kf {
+  0% {
+    border-color: rgb(var(--accent-rgb) / 0.2);
+  }
+  45% {
+    border-color: rgb(var(--accent-rgb) / 0.9);
+    color: var(--accent);
+    box-shadow: 0 0 18px rgb(var(--accent-rgb) / 0.35);
+    transform: translateY(-2px);
+  }
+  100% {
+    border-color: rgb(var(--accent-rgb) / 0.55);
+    color: var(--accent);
+    box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.18);
+    transform: none;
+  }
+}
+.lg-cell-granted {
+  animation: lg-cell-grant-kf 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* light sweep across the primary buttons on hover */
+.lg-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.lg-sheen::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -45%;
+  width: 40%;
+  transform: skewX(-18deg);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--c-black) / 0.07),
+    transparent
+  );
+  transition: left 0.5s ease;
+  pointer-events: none;
+}
+.lg-sheen:hover::after {
+  left: 120%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-rise,
+  .lg-diode,
+  .lg-orbit,
+  .lg-shake,
+  .lg-cell-granted {
+    animation: none;
+  }
+  .lg-cell-granted {
+    border-color: rgb(var(--accent-rgb) / 0.55);
+    color: var(--accent);
+  }
+  .lg-sheen::after {
+    display: none;
+  }
+  .lg-fold {
+    transition: none;
+  }
+}
