@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { parseCountMode } from '@/lib/countMode'
 import { grantBetaTesterPlate } from '@/lib/entitlementGrant'
+import { readFirstSignal } from '@/lib/firstSignal'
 import { isRoleId } from '@/lib/roles'
 import { createServiceClient } from '@/lib/supabaseServer'
 import { getSessionUserId } from '@/lib/sessionAuth'
@@ -66,13 +67,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: auth.status })
   }
 
-  const { data: user, error } = await supabase
-    .from('users')
-    .select(
-      'id, twitter_username, user_type, onboarded_at, metadata, created_at, last_extension_sync, active_device_uuid'
-    )
-    .eq('id', auth.userId)
-    .single()
+  // ExtensionGate reads this on every app entry; only the rank reveal needs
+  // the board, so the standing is opt-in.
+  const withStanding = req.nextUrl.searchParams.get('standing') === '1'
+
+  const [{ data: user, error }, firstSignal] = await Promise.all([
+    supabase
+      .from('users')
+      .select(
+        'id, twitter_username, user_type, onboarded_at, metadata, created_at, last_extension_sync, active_device_uuid'
+      )
+      .eq('id', auth.userId)
+      .single(),
+    readFirstSignal(supabase, auth.userId, { withStanding })
+  ])
 
   if (error || !user) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 })
@@ -89,8 +97,10 @@ export async function GET(req: NextRequest) {
     createdAt: user.created_at || null,
     // Ever-linked (a past sync or a bound device). The extension gate
     // accepts this in place of a live handshake on browsers that can't
-    // install the extension.
-    extensionLinked: !!(user.last_extension_sync || user.active_device_uuid)
+    // install the extension. An empty registration sets it, so it says
+    // nothing about whether anything was ever tracked: firstSignal does.
+    extensionLinked: !!(user.last_extension_sync || user.active_device_uuid),
+    firstSignal
   })
 }
 

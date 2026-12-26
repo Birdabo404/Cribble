@@ -836,7 +836,8 @@ export async function POST(request: NextRequest) {
       }
     })
 
-    // Update user's last sync time
+    // Device heartbeat: stamped on every accepted call, empty registrations
+    // included. Whether the user has tracked anything is lib/firstSignal.ts.
     await supabase
       .from('users')
       .update({ last_extension_sync: new Date().toISOString() })

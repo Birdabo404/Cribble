@@ -423,6 +423,21 @@ describe('POST /api/extension/sync — relink / account switch', () => {
     expect(state.userUpdates.length).toBeGreaterThan(0)
   })
 
+  it('an empty registration stamps the heartbeat but stores and scores nothing', async () => {
+    sessionMock.mockResolvedValue({ ok: true, userId: NEW_USER })
+    rpcBehavesLikeMigration027()
+    vi.mocked(recalculateUserScore).mockClear()
+
+    const response = await POST(makeSyncRequest({ userId: NEW_USER }))
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.processed).toBe(0)
+    expect(body.serverScore).toBeUndefined()
+    expect(state.userUpdates).toContainEqual({ last_extension_sync: expect.any(String) })
+    expect(recalculateUserScore).not.toHaveBeenCalled()
+  })
+
   it('rejects a claim that does not match the session user with 403 USER_MISMATCH', async () => {
     state.device = {
       user_id: OLD_USER,
