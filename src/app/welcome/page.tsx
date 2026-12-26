@@ -4,13 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
-import SpaceBackdrop from '@/components/SpaceBackdrop'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { LiquidMark } from '@/components/brand/LiquidMark'
-import { ROLE_ICONS } from '@/components/roleIcons'
 import type { CountMode } from '@/lib/countMode'
 import { parseCountMode } from '@/lib/countMode'
-import { ROLE_OPTIONS } from '@/lib/roles'
 import {
   currentChromiumForkName,
   currentExtensionBrowserFamily,
@@ -20,25 +17,31 @@ import {
   type ChromiumForkName,
   type ExtensionBrowserFamily
 } from '@/lib/extensionInstall'
-import { TEAM_TERMS, type BillingTerm } from '@/lib/planTerms'
+import { dismissMobileNotice } from '@/lib/mobileExtensionNotice'
+import { isPhoneOrTablet } from '@/lib/mobileUserAgent'
+import type { BillingTerm } from '@/lib/planTerms'
 import { useExtensionDetection } from '@/hooks/useExtensionDetection'
-import { AgentLinkStage } from '@/components/welcome/AgentLinkStage'
+import { AGENT_PHASES, AgentLinkStage, type AgentPhase } from '@/components/welcome/AgentLinkStage'
 import { CountStage } from '@/components/welcome/CountStage'
+import { DevPanel } from '@/components/welcome/DevPanel'
 import { ExtensionStage } from '@/components/welcome/ExtensionStage'
 import {
-  isLinked,
+  EXTENSION_PHASES,
+  phaseIndex,
   type ExtensionPhase
 } from '@/components/welcome/extensionPhase'
 import {
-  CardIcon,
-  ChoiceCard,
-  GhostButton,
-  PrimaryButton,
-  StageActions,
-  StageShell,
-  type IconComponent,
-  type Stage
-} from '@/components/welcome/shared'
+  GoalStage,
+  ModeStage,
+  PrivacyStage,
+  RoleStage,
+  TeamStage,
+  ToolsStage
+} from '@/components/welcome/QuestionStages'
+import { STAGE_LABELS, type Stage } from '@/components/welcome/shared'
+import { parseSignalVerified } from '@/components/welcome/signalState'
+import { StepCue, type CueStep } from '@/components/welcome/StepCue'
+import { WelcomeHandoff } from '@/components/welcome/WelcomeHandoff'
 import {
   CRIBBLE_EASE,
   welcomeMotionReduced
@@ -49,41 +52,17 @@ import {
   clearWelcomeProgress,
   isProgressFresh,
   loadWelcomeProgress,
+  readTokenSetupRequest,
   saveWelcomeProgress,
   type AgentProgressSnapshot,
   type ExtensionProgressSnapshot,
   type WelcomeProgress
 } from '@/components/welcome/welcomeProgress'
 import {
-  BrandBolt,
-  BrandClaude,
-  BrandCopilot,
-  BrandCursor,
-  BrandDeepSeek,
-  BrandGemini,
-  BrandGrok,
-  BrandLovable,
-  BrandMidjourney,
-  BrandOpenAI,
-  BrandPerplexity,
-  BrandReplit,
-  BrandV0,
-  BrandWindsurf,
-  IconActivity,
-  IconAsterisk,
-  IconBookOpen,
-  IconCheck,
-  IconGrid,
-  IconMicroscope,
-  IconOrbit,
-  IconShieldCheck,
-  IconSolo,
-  IconSparkles,
-  IconTeam,
-  IconWrench,
-  IconX,
-  IconZap
-} from '@/components/welcome/icons'
+  countsBrowserTime,
+  handoffKind,
+  introDestination
+} from '@/components/welcome/welcomeRoute'
 
 // The store URLs are build-time env constants, so the browser lane's step
 // list can be fixed once at module level: no listing in any store → no
@@ -154,76 +133,6 @@ const DEV_STAGES: Stage[] = [
   'agent'
 ]
 
-/** Gold is the team plan's hue everywhere (console, /teams, badges) —
- *  used sparingly here as an accent inside the wizard's own language. */
-const GOLD = 'var(--lb-gold)'
-
-// Shared vocabulary (src/lib/roles.ts) + glyphs — the same list the
-// profile editor offers, so a role picked here can always be changed later.
-const ROLES: { id: string; label: string; hint: string; icon: IconComponent }[] =
-  ROLE_OPTIONS.map((r) => ({
-    id: r.id,
-    label: r.label,
-    hint: r.hint,
-    icon: ROLE_ICONS[r.id] ?? IconSparkles
-  }))
-
-const GOALS: { id: string; label: string; hint: string; icon: IconComponent }[] = [
-  { id: 'learn', label: 'Learn a skill', hint: 'study, practice, level up', icon: IconBookOpen },
-  { id: 'build', label: 'Build a product', hint: 'ship something real', icon: IconWrench },
-  { id: 'research', label: 'Do research', hint: 'academic or industry', icon: IconMicroscope },
-  { id: 'work', label: 'Work faster', hint: 'more done per day', icon: IconZap },
-  { id: 'hobby', label: 'Stay curious', hint: 'No brief. Just looking around.', icon: IconOrbit },
-  { id: 'other', label: 'Something else', hint: 'tell us later', icon: IconAsterisk }
-]
-
-type ToolOption = { id: string; label: string; icon: IconComponent }
-
-// The loadout, grouped the way people actually think about these tools.
-// The ids mirror the onboarding API's TOOLS validation list exactly.
-// Claude Code and Codex ride their parent company marks.
-const TOOL_GROUPS: { label: string | null; tools: ToolOption[] }[] = [
-  {
-    label: 'CHAT',
-    tools: [
-      { id: 'chatgpt', label: 'ChatGPT', icon: BrandOpenAI },
-      { id: 'claude', label: 'Claude', icon: BrandClaude },
-      { id: 'gemini', label: 'Gemini', icon: BrandGemini },
-      { id: 'grok', label: 'Grok', icon: BrandGrok },
-      { id: 'perplexity', label: 'Perplexity', icon: BrandPerplexity },
-      { id: 'deepseek', label: 'DeepSeek', icon: BrandDeepSeek }
-    ]
-  },
-  {
-    label: 'CODING AGENTS',
-    tools: [
-      { id: 'cursor', label: 'Cursor', icon: BrandCursor },
-      { id: 'claude-code', label: 'Claude Code', icon: BrandClaude },
-      { id: 'codex', label: 'Codex', icon: BrandOpenAI },
-      { id: 'copilot', label: 'Copilot', icon: BrandCopilot },
-      { id: 'windsurf', label: 'Windsurf', icon: BrandWindsurf }
-    ]
-  },
-  {
-    label: 'BUILDERS',
-    tools: [
-      { id: 'v0', label: 'v0', icon: BrandV0 },
-      { id: 'lovable', label: 'Lovable', icon: BrandLovable },
-      { id: 'bolt', label: 'Bolt', icon: BrandBolt },
-      { id: 'replit', label: 'Replit', icon: BrandReplit }
-    ]
-  },
-  {
-    // The stragglers row carries no label on purpose: three named groups
-    // is the ceiling before the labels stop meaning anything.
-    label: null,
-    tools: [
-      { id: 'midjourney', label: 'Midjourney', icon: BrandMidjourney },
-      { id: 'other', label: 'Other', icon: IconGrid }
-    ]
-  }
-]
-
 const AMBIENCE_AUDIO_PATH = '/audio/deeper-into-it.mp3'
 
 // The intro stage can't advance until the onboarding status fetch
@@ -237,7 +146,7 @@ const ONBOARDING_STATUS_TIMEOUT_MS = 10_000
 // late) waits out whatever remains of it before advancing. A resume the
 // extension stage triggered itself (fastResume) drops the floor to zero:
 // that reload should read as one dark beat, not a replayed brand moment.
-const MIN_INTRO_MS = 1800
+const MIN_INTRO_MS = 1200
 const INTRO_RECHECK_MS = 200
 
 // metadata.top_tools as the onboarding POST stored it — the ids the tools
@@ -270,11 +179,14 @@ export default function WelcomePage() {
   const [alreadyOnboarded, setAlreadyOnboarded] = useState(false)
   const [statusKnown, setStatusKnown] = useState(false)
   const [extensionLinked, setExtensionLinked] = useState(false)
+  // Whether the server had tracked score for this account on arrival; null
+  // when it couldn't say. Tells a returning player from a new one.
+  const [signalVerified, setSignalVerified] = useState<boolean | null>(null)
   // The account's numeric id, from the onboarding GET. The extension
   // stage registers the device against it; null until the status lands.
   const [userId, setUserId] = useState<number | null>(null)
   // metadata.top_tools for a returning user, who never walks the tools
-  // stage this session — seeds the extension stage's FIRST SIGNAL grid.
+  // stage this session — orders the extension stage's first-prompt buttons.
   const [savedTopTools, setSavedTopTools] = useState<string[]>([])
   // From saved onboarding metadata; team buyers pass the extension gate.
   // Anything that is not strictly 'team' counts as solo.
@@ -282,13 +194,17 @@ export default function WelcomePage() {
   // UA sniffing must wait for the client — SSR only ever renders the
   // intro, which doesn't read this.
   const [capableBrowser, setCapableBrowser] = useState(false)
-  // Which store card the extension stage highlights; null highlights none.
+  const [onPhone, setOnPhone] = useState(false)
+  // Decides which store and which toolbar the extension stage shows.
   const [browserFamily, setBrowserFamily] =
     useState<ExtensionBrowserFamily | null>(null)
-  // The running Chromium fork (Brave, Edge, Arc…) for that card's sublabel.
+  // The running Chromium fork (Brave, Edge, Arc…), so copy can name it.
   const [forkName, setForkName] = useState<ChromiumForkName | null>(null)
   const [devMode, setDevMode] = useState(false)
-  // ?dev=1 only: the extension stage's phase jumper.
+  // The beat on screen inside a setup stage, reported up for the step cue.
+  const [extensionPhase, setExtensionPhase] = useState<ExtensionPhase>('install')
+  const [agentPhase, setAgentPhase] = useState<AgentPhase | null>('install')
+  // ?dev=1 only: forces a beat of the extension stage.
   const [devExtensionPhase, setDevExtensionPhase] =
     useState<ExtensionPhase | null>(null)
   // The agent stage's phase booleans, lifted here so session resume can
@@ -301,6 +217,7 @@ export default function WelcomePage() {
     useState<ExtensionProgressSnapshot>(EMPTY_EXTENSION_PROGRESS)
   const devRequestedRef = useRef(false)
   const nextPathRef = useRef<string | null>(null)
+  const tokenSetupRef = useRef(false)
   // True when the saved snapshot was written by the extension stage right
   // before it reloaded: both intro timers then skip the brand moment.
   const fastResumeRef = useRef(false)
@@ -372,7 +289,7 @@ export default function WelcomePage() {
       if (cards.length > 0) {
         // y + autoAlpha only — an entrance scale rasterizes text mid-tween
         // and shimmers. clearProps hands the cards back to class-driven
-        // styling afterwards, so .press-scale:active isn't overridden by a
+        // styling afterwards, so .ui-press:active isn't overridden by a
         // leftover inline transform.
         tl.fromTo(
           cards,
@@ -424,12 +341,19 @@ export default function WelcomePage() {
     const params = new URLSearchParams(window.location.search)
     devRequestedRef.current = params.has('dev')
     nextPathRef.current = sanitizeNextPath(params.get('next'))
+    tokenSetupRef.current = readTokenSetupRequest(params)
     // Read once, before the intro timers below are armed (effect order).
     fastResumeRef.current = loadWelcomeProgress()?.fastResume === true
     setCapableBrowser(isExtensionCapableBrowser())
+    setOnPhone(isPhoneOrTablet())
     setBrowserFamily(currentExtensionBrowserFamily())
-    setForkName(currentChromiumForkName())
   }, [])
+
+  // Read again on each stage: Arc only shows itself once it has themed the
+  // page, which can be after the first paint.
+  useEffect(() => {
+    setForkName(currentChromiumForkName())
+  }, [stage])
 
   useEffect(() => {
     let cancelled = false
@@ -463,6 +387,7 @@ export default function WelcomePage() {
         setDevMode(dev)
         if (data?.onboarded && !dev) setAlreadyOnboarded(true)
         setExtensionLinked(data?.extensionLinked === true)
+        setSignalVerified(parseSignalVerified(data))
         setUserId(typeof data?.userId === 'number' ? data.userId : null)
         setAccountType(data?.metadata?.account_type === 'team' ? 'team' : 'solo')
         setSavedCountMode(parseCountMode(data?.metadata?.count_mode))
@@ -552,38 +477,48 @@ export default function WelcomePage() {
       (saved.stage !== 'extension' || EXTENSION_STEP_ENABLED)
         ? saved
         : null
-    if (!alreadyOnboarded) {
-      if (resumable) {
-        resumeFrom(resumable)
+    const destination = introDestination({
+      alreadyOnboarded,
+      saved: resumable && { stage: resumable.stage, fresh: isProgressFresh(resumable) },
+      verdict,
+      tokenSetupRequested: tokenSetupRef.current,
+      onPhone,
+      needsExtension:
+        EXTENSION_STEP_ENABLED && countsBrowserTime(accountType, effectiveCountMode),
+      signalVerified
+    })
+    switch (destination) {
+      case 'questions':
+        goTo('mode')
         return
-      }
-      goTo('mode')
-      return
-    }
-    // Onboarded but parked on a setup stage this sitting (the tools POST
-    // fires before the extension/agent stages, so a reload there used to
-    // bounce straight to the dashboard mid-setup): resume in place.
-    if (
-      resumable &&
-      (resumable.stage === 'extension' || resumable.stage === 'agent') &&
-      isProgressFresh(resumable)
-    ) {
-      resumeFrom(resumable)
-      return
-    }
-    switch (verdict) {
-      case 'allow':
+      case 'resume':
+        if (resumable) resumeFrom(resumable)
+        else goTo('mode')
+        return
+      case 'extension':
+      case 'agent':
+        goTo(destination)
+        return
+      case 'leave':
         finish()
         return
-      case 'install':
-        goTo('extension')
-        return
       default: {
-        const exhaustive: never = verdict
+        const exhaustive: never = destination
         return exhaustive
       }
     }
-  }, [alreadyOnboarded, devMode, verdict, finish, goTo, resumeFrom])
+  }, [
+    alreadyOnboarded,
+    devMode,
+    verdict,
+    onPhone,
+    accountType,
+    effectiveCountMode,
+    signalVerified,
+    finish,
+    goTo,
+    resumeFrom
+  ])
 
   // After the intro moment, branch on onboarding status + gate verdict.
   // A self-triggered resume skips the moment entirely.
@@ -771,11 +706,6 @@ export default function WelcomePage() {
     finish()
   }, [countMode, effectiveCountMode, saveAnswers, goTo, finish])
 
-  const stepNumber = useMemo(() => {
-    if (stage === 'intro') return null
-    return steps.indexOf(stage) + 1
-  }, [steps, stage])
-
   // A first-run 'both' user continues from the wall to the agent stage; an
   // onboarded user bounced here by the gate goes straight through to the
   // app once the extension is linked. Only meaningful while the active
@@ -802,18 +732,17 @@ export default function WelcomePage() {
     goTo('agent')
   }, [effectiveCountMode, saveAnswers, goTo])
 
-  // Linked, not merely detected: a detected-but-unregistered extension
-  // never syncs, and letting it through is how "onboarded" came to mean
-  // nothing. Non-capable browsers pass as before — the wall isn't theirs.
-  // If the onboarding GET settled without a user id (5xx, network), no
-  // link can be verified from here; fall open on detected exactly as the
-  // (app) ExtensionGate does, and let the dashboard's useExtensionSync
-  // register the device — the alternative is a CTA locked for good.
-  const extensionIsLinked = isLinked(identity, userId)
-  const linkVerifiable = !statusKnown || userId !== null
-  const canEnterFromExtension =
-    verdict === 'allow' &&
-    (!capableBrowser || (linkVerifiable ? extensionIsLinked : detected))
+  // A setup stage this device can't run becomes a link to one that can.
+  const handoff = handoffKind({ stage, onPhone, capableBrowser, detected })
+
+  // Leaving a handoff counts as having read it, so the app doesn't open
+  // with its own notice saying the same thing.
+  const leaveHandoff = useCallback(() => {
+    if (onPhone && userId !== null) dismissMobileNotice(userId)
+    finish()
+  }, [onPhone, userId, finish])
+
+  const openLeaderboard = useCallback(() => finishTo('/leaderboard'), [finishTo])
 
   const patchExtensionProgress = useCallback(
     (patch: Partial<ExtensionProgressSnapshot>) => {
@@ -858,55 +787,41 @@ export default function WelcomePage() {
     extensionProgress
   ])
 
-  return (
-    <div
-      ref={rootRef}
-      className="dossier-canvas min-h-screen bg-black text-zinc-100 relative overflow-hidden selection:bg-accent/20"
-    >
-      <SpaceBackdrop />
+  const cue = stepCue({ stage, steps, handoff: handoff !== null, extensionPhase, agentPhase })
 
-      {devMode && (
-        <DevBar
+  return (
+    <div ref={rootRef} className="ui-page min-h-screen">
+      {process.env.NODE_ENV === 'development' && devMode && (
+        <DevPanel
           stages={DEV_STAGES}
           stage={stage}
-          onJump={(s) => {
+          onStage={(s) => {
             // Discard any in-flight leave tween so its commit can't yank
             // the jump back to a stale target.
             setPendingStage(null)
             setStage(s)
           }}
+          phase={devExtensionPhase}
+          onPhase={setDevExtensionPhase}
         />
       )}
 
-      <div className="relative z-10 min-h-screen flex flex-col">
-        {stage !== 'intro' && (
-          <TopBar
-            stepNumber={stepNumber}
-            totalSteps={steps.length}
-            onSkip={stage === 'extension' || stage === 'agent' ? null : skip}
-          />
-        )}
+      {stage === 'intro' ? (
+        <IntroStage />
+      ) : (
+        <div className="mx-auto max-w-[1024px] px-5 sm:px-6">
+          <TopBar onSkip={stage === 'extension' || stage === 'agent' ? null : skip} />
 
-        <main className="flex-1 flex items-center justify-center px-6 py-10">
-          {stage === 'intro' ? (
-            <IntroStage />
-          ) : (
-            <div
-              key={stage}
-              ref={swapRef}
-              className="w-full flex justify-center"
-            >
+          <main className="pb-24 pt-6 lg:grid lg:grid-cols-[168px_minmax(0,1fr)] lg:gap-16 lg:pt-16">
+            <div className="lg:pt-1">
+              <StepCue {...cue} />
+            </div>
+            <div key={stage} ref={swapRef} className="min-w-0">
               {stage === 'mode' && (
-                <ModeStage
-                  step={stepNumber ?? 1}
-                  value={mode}
-                  onChange={setMode}
-                  onNext={advance}
-                />
+                <ModeStage value={mode} onChange={setMode} onNext={advance} />
               )}
               {stage === 'team' && (
                 <TeamStage
-                  step={stepNumber ?? 2}
                   term={teamTerm}
                   onTermChange={setTeamTerm}
                   saving={saving}
@@ -917,7 +832,6 @@ export default function WelcomePage() {
               )}
               {stage === 'count' && (
                 <CountStage
-                  step={stepNumber ?? 2}
                   value={effectiveCountMode}
                   onChange={setCountMode}
                   onNext={advance}
@@ -925,34 +839,16 @@ export default function WelcomePage() {
                 />
               )}
               {stage === 'privacy' && (
-                <PrivacyStage
-                  step={stepNumber ?? 3}
-                  countMode={effectiveCountMode}
-                  onNext={advance}
-                  onBack={back}
-                />
+                <PrivacyStage countMode={effectiveCountMode} onNext={advance} onBack={back} />
               )}
               {stage === 'role' && (
-                <RoleStage
-                  step={stepNumber ?? 4}
-                  value={role}
-                  onChange={setRole}
-                  onNext={advance}
-                  onBack={back}
-                />
+                <RoleStage value={role} onChange={setRole} onNext={advance} onBack={back} />
               )}
               {stage === 'goal' && (
-                <GoalStage
-                  step={stepNumber ?? 5}
-                  value={goal}
-                  onChange={setGoal}
-                  onNext={advance}
-                  onBack={back}
-                />
+                <GoalStage value={goal} onChange={setGoal} onNext={advance} onBack={back} />
               )}
               {stage === 'tools' && (
                 <ToolsStage
-                  step={stepNumber ?? 6}
                   value={topTools}
                   onChange={setTopTools}
                   onSubmit={submit}
@@ -961,837 +857,123 @@ export default function WelcomePage() {
                   finalStep={steps[steps.indexOf('tools') + 1] === undefined}
                 />
               )}
-              {stage === 'extension' && (
+              {handoff !== null && (
+                <WelcomeHandoff
+                  kind={handoff}
+                  tokensAlreadyOn={effectiveCountMode === 'both'}
+                  onTrackTokens={trackTokens}
+                  onTokensLater={() => finishTo('/dashboard/tokens')}
+                  onLeave={alreadyOnboarded ? leaveHandoff : null}
+                />
+              )}
+              {stage === 'extension' && handoff === null && (
                 <ExtensionStage
-                  step={stepNumber ?? 7}
                   userId={userId}
                   statusKnown={statusKnown}
                   identity={identity}
                   detected={detected}
                   checked={checked}
                   refresh={refresh}
-                  capableBrowser={capableBrowser}
                   browserFamily={browserFamily}
                   forkName={forkName}
-                  alreadyLinked={alreadyOnboarded && extensionLinked}
+                  returningPlayer={alreadyOnboarded && signalVerified === true}
                   finalStep={extensionNext === null}
                   topTools={topTools.length > 0 ? topTools : savedTopTools}
                   progress={extensionProgress}
                   onProgress={patchExtensionProgress}
-                  canEnter={canEnterFromExtension}
+                  onPhase={setExtensionPhase}
                   onDone={extensionDone}
-                  tokensAlreadyOn={effectiveCountMode === 'both'}
-                  onTrackTokens={trackTokens}
+                  onLeaderboard={openLeaderboard}
                   onReconnect={reconnect}
                   devPhaseOverride={devMode ? devExtensionPhase : null}
-                  onDevPhaseOverride={devMode ? setDevExtensionPhase : undefined}
                 />
               )}
-              {stage === 'agent' && (
+              {stage === 'agent' && handoff === null && (
                 <AgentLinkStage
-                  step={stepNumber ?? steps.length}
                   initialProgress={agentProgress}
                   onProgress={setAgentProgress}
+                  onPhase={setAgentPhase}
                   onFinish={finishTo}
                 />
               )}
             </div>
-          )}
-        </main>
-      </div>
-
-      <style jsx global>{`
-        /* Selection check keeps its pop, without overshoot. */
-        @keyframes welcome-check-pop {
-          from {
-            opacity: 0;
-            transform: scale(0.4);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-        .check-pop {
-          animation: welcome-check-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-
-        /* Phosphor selection — green as light, not paint. A vertical wash
-           falls from the top edge over the card's own ink, one faint bloom
-           lifts it off the backdrop, and two dossier corner ticks (the
-           dashboard's bracket motif) mark the live choice. Everything rides
-           --accent-rgb, so light mode inherits its orange automatically. */
-        .phos-selected {
-          background-image: linear-gradient(
-            180deg,
-            rgb(var(--accent-rgb) / 0.07),
-            transparent 45%
-          );
-          box-shadow: 0 0 24px rgb(var(--accent-rgb) / 0.08);
-        }
-        .phos-selected::after {
-          content: '';
-          position: absolute;
-          inset: 7px;
-          pointer-events: none;
-          --tick: rgb(var(--accent-rgb) / 0.6);
-          background-image: linear-gradient(var(--tick), var(--tick)),
-            linear-gradient(var(--tick), var(--tick)),
-            linear-gradient(var(--tick), var(--tick)),
-            linear-gradient(var(--tick), var(--tick));
-          background-size: 10px 1px, 1px 10px, 10px 1px, 1px 10px;
-          background-position: 0 0, 0 0, 100% 100%, 100% 100%;
-          background-repeat: no-repeat;
-        }
-
-        /* CRT status light — the check reads as an indicator, not a
-           sticker: dark chip, hairline ring, glowing glyph. */
-        .phos-check svg {
-          filter: drop-shadow(0 0 6px rgb(var(--accent-rgb) / 0.7));
-        }
-
-        /* Progress rail — filled segments fade toward the tip and cast a
-           soft under-glow; the current segment breathes. */
-        .rail-fill {
-          background: linear-gradient(
-            90deg,
-            rgb(var(--accent-rgb)),
-            rgb(var(--accent-rgb) / 0.4)
-          );
-          box-shadow: 0 1px 6px rgb(var(--accent-rgb) / 0.3);
-        }
-        @keyframes welcome-rail-breathe {
-          0%,
-          100% {
-            opacity: 1;
-          }
-          50% {
-            opacity: 0.7;
-          }
-        }
-        .rail-breathe {
-          animation: welcome-rail-breathe 2.4s ease-in-out infinite;
-        }
-
-        /* Hover never lifts (border/luminance changes only); a press
-           compresses like a control. */
-        .press-scale:not(:disabled):active {
-          transform: scale(0.985);
-        }
-        .cta-brighten:not(:disabled):hover {
-          box-shadow: 0 0 20px rgb(255 255 255 / 0.22);
-        }
-        html.light .cta-brighten:not(:disabled):hover {
-          box-shadow: 0 4px 18px rgb(9 9 11 / 0.25);
-        }
-
-        @keyframes welcome-note-in {
-          from {
-            opacity: 0;
-            transform: translateY(4px);
-          }
-        }
-        .note-enter {
-          animation: welcome-note-in 320ms ease-out both;
-        }
-
-        /* Intro choreography */
-        @keyframes intro-rise {
-          from {
-            opacity: 0;
-            transform: translateY(16px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .intro-rise {
-          animation: intro-rise 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-          animation-delay: var(--wd, 0ms);
-        }
-
-        @keyframes intro-line {
-          from {
-            transform: scaleX(0);
-          }
-          to {
-            transform: scaleX(1);
-          }
-        }
-        .intro-line {
-          transform-origin: left center;
-          animation: intro-line 1.5s cubic-bezier(0.65, 0, 0.35, 1) 400ms both;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .check-pop,
-          .note-enter,
-          .intro-rise,
-          .intro-line,
-          .rail-breathe {
-            animation: none;
-          }
-          .press-scale:not(:disabled):active {
-            transform: none;
-          }
-        }
-      `}</style>
+          </main>
+        </div>
+      )}
     </div>
   )
 }
 
-/* ============================================================
-   DEV BAR — stage jumper, only shown with ?dev=1 for allowed accounts
-   ============================================================ */
-
-function DevBar({
-  stages,
-  stage,
-  onJump
-}: {
-  /** The full stage union, not the active path — every onboarding lane
-   *  must be reachable without re-answering the questionnaire. */
-  stages: Stage[]
+/** Where the user is, in the one list the page shows. The questions list
+ *  every stop on the chosen path; a setup stage lists its own steps. */
+function stepCue(input: {
   stage: Stage
-  onJump: (s: Stage) => void
-}) {
-  return (
-    <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/90 backdrop-blur px-2 py-1.5 font-mono">
-      <span className="text-[9px] tracking-[0.3em] text-zinc-600 px-1">DEV</span>
-      {stages.map((s) => (
-        <button
-          key={s}
-          onClick={() => onJump(s)}
-          className={`text-[9px] tracking-[0.2em] uppercase px-2 py-1 rounded transition-colors ${
-            stage === s ? 'text-accent bg-accent/10' : 'text-zinc-500'
-          }`}
-        >
-          {s}
-        </button>
-      ))}
-    </div>
-  )
+  steps: Stage[]
+  handoff: boolean
+  extensionPhase: ExtensionPhase
+  agentPhase: AgentPhase | null
+}): { steps: readonly CueStep[]; current: number; finished: boolean } {
+  if (input.stage === 'extension' && !input.handoff) {
+    return {
+      steps: EXTENSION_PHASES,
+      current: phaseIndex(input.extensionPhase),
+      finished: input.extensionPhase === 'reveal'
+    }
+  }
+  if (input.stage === 'agent' && !input.handoff) {
+    const current = AGENT_PHASES.findIndex((p) => p.id === input.agentPhase)
+    return current === -1
+      ? { steps: AGENT_PHASES, current: AGENT_PHASES.length - 1, finished: true }
+      : { steps: AGENT_PHASES, current, finished: false }
+  }
+  return {
+    steps: input.steps.flatMap((id) =>
+      id === 'intro' ? [] : [{ id, label: STAGE_LABELS[id] }]
+    ),
+    current: Math.max(0, input.steps.indexOf(input.stage)),
+    finished: false
+  }
 }
-
-/* ============================================================
-   TOP BAR — wordmark, step counter, segmented progress, skip
-   ============================================================ */
 
 function TopBar({
-  stepNumber,
-  totalSteps,
   onSkip
 }: {
-  stepNumber: number | null
-  totalSteps: number
-  /** null hides the button — the extension wall is mandatory and the
-   *  agent stage carries its own "Do this later" escape. */
+  /** null hides the button — the extension step is mandatory and the agent
+   *  stage carries its own "Do this later". */
   onSkip: (() => void) | null
 }) {
   return (
-    <header className="relative z-10 px-6 pt-6">
-      <div className="max-w-3xl mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-2.5 font-mono text-sm tracking-[0.4em] text-zinc-100 font-semibold">
-          <LiquidMark size={22} />
-          <span>
-            CRIBBLE<span className="text-accent">.</span>
-          </span>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="hidden sm:block font-mono text-[10px] tracking-[0.3em] text-zinc-500 tabular-nums">
-            {String(stepNumber ?? 0).padStart(2, '0')} / {String(totalSteps).padStart(2, '0')}
-          </div>
-          <ThemeToggle />
-          {onSkip && (
-            <button
-              onClick={onSkip}
-              className="press-scale font-mono text-[10px] tracking-[0.3em] px-3 py-1.5 rounded border border-zinc-800 hover:border-zinc-600 text-zinc-500 hover:text-zinc-200 transition-colors"
-            >
-              SKIP
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="mt-5 max-w-3xl mx-auto flex gap-1.5">
-        {Array.from({ length: totalSteps }).map((_, i) => (
-          <div
-            key={i}
-            className="h-[3px] flex-1 rounded-full bg-zinc-900"
+    <header className="flex h-16 items-center justify-between">
+      <span className="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.01em]">
+        <LiquidMark size={24} still />
+        Cribble
+      </span>
+      <div className="-mr-3 flex items-center">
+        <ThemeToggle variant="icon" />
+        {onSkip && (
+          <button
+            type="button"
+            onClick={onSkip}
+            className="ui-press ui-icon-btn w-auto px-3 text-[14px] font-medium"
           >
-            <div
-              className={`h-full rounded-full rail-fill transition-transform duration-500 ease-out origin-left ${
-                stepNumber !== null && i < stepNumber ? 'scale-x-100' : 'scale-x-0'
-              } ${stepNumber !== null && i === stepNumber - 1 ? 'rail-breathe' : ''}`}
-            />
-          </div>
-        ))}
+            Skip
+          </button>
+        )}
       </div>
     </header>
   )
 }
 
-/* ============================================================
-   INTRO — brief brand moment while onboarding status loads
-   ============================================================ */
-
+/** The brand moment that covers the status fetch. */
 function IntroStage() {
   return (
-    <div className="relative w-full max-w-md px-2 text-center">
-      <div
-        className="intro-rise mx-auto mb-7 flex justify-center"
-        style={{ ['--wd' as string]: '0ms' }}
-      >
-        <LiquidMark size={88} title="Cribble" />
-      </div>
-      <div
-        className="intro-rise font-mono text-[10px] tracking-[0.5em] text-zinc-500"
-        style={{ ['--wd' as string]: '60ms' }}
-      >
-        WELCOME TO
-      </div>
-      <div
-        className="intro-rise mt-4 font-mono text-3xl md:text-4xl tracking-[0.3em] font-semibold text-zinc-50"
-        style={{ ['--wd' as string]: '120ms' }}
-      >
-        CRIBBLE<span className="text-accent">.</span>
-      </div>
-      <div
-        className="intro-rise mt-5 font-serif text-xl md:text-2xl text-zinc-400"
-        style={{ ['--wd' as string]: '320ms' }}
-      >
-        Time in AI tools. Counted.
-      </div>
-      <div className="mt-12 mx-auto h-px w-44 bg-zinc-900 overflow-hidden rounded-full">
-        <div className="intro-line h-full w-full bg-accent/80" />
-      </div>
-    </div>
-  )
-}
-
-/* ============================================================
-   Solo or Team
-   ============================================================ */
-
-function ModeStage({
-  step,
-  value,
-  onChange,
-  onNext
-}: {
-  step: number
-  value: string | null
-  onChange: (v: string) => void
-  onNext: () => void
-}) {
-  return (
-    <StageShell
-      step={step}
-      stage="mode"
-      title="How will you play?"
-      subtitle="Your own board, or your company's mark on it."
-    >
-      <div className="mt-9 grid grid-cols-1 md:grid-cols-2 gap-3">
-        <ChoiceCard
-          selected={value === 'solo'}
-          onClick={() => onChange('solo')}
-          large
-        >
-          <CardIcon icon={IconSolo} selected={value === 'solo'} />
-          <div className="mt-4 text-base font-semibold text-zinc-100">Solo</div>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-500">
-            Track your own usage, keep your streak alive and climb the global
-            leaderboard.
-          </p>
-        </ChoiceCard>
-
-        <ChoiceCard
-          selected={value === 'team'}
-          onClick={() => onChange('team')}
-          large
-        >
-          <CardIcon icon={IconTeam} selected={value === 'team'} />
-          <div className="mt-4 text-base font-semibold text-zinc-100">Team</div>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-500">
-            Play as your company: the gold badge, the square avatar, and up
-            to 10 affiliated pilots wearing your mark on the board.
-          </p>
-        </ChoiceCard>
-      </div>
-
-      <StageActions>
-        <PrimaryButton onClick={onNext} disabled={!value}>
-          Continue
-        </PrimaryButton>
-      </StageActions>
-    </StageShell>
-  )
-}
-
-/* ============================================================
-   Team path — the company plan: pitch, term, checkout
-   ============================================================ */
-
-const TEAM_TERM_ORDER: BillingTerm[] = ['monthly', 'yearly']
-
-function TeamStage({
-  step,
-  term,
-  onTermChange,
-  saving,
-  onCheckout,
-  onContinueSolo,
-  onBack
-}: {
-  step: number
-  term: BillingTerm
-  onTermChange: (t: BillingTerm) => void
-  saving: boolean
-  onCheckout: () => void
-  onContinueSolo: () => void
-  onBack: () => void
-}) {
-  return (
-    <StageShell
-      step={step}
-      stage="team"
-      title="Fly your company's colors."
-      subtitle="One account becomes the team. It carries the mark, your pilots carry it onto the board, and everyone keeps their own solo profile."
-    >
-      <div className="mt-9 grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* the pitch — three lines, gold checks */}
-        <div className="card-enter glass-lite rounded-2xl p-6">
-          <div className="flex items-center gap-2.5">
-            <span style={{ color: `rgb(${GOLD})` }}>
-              <IconTeam size={17} />
-            </span>
-            <span className="font-mono text-[10px] tracking-[0.3em] text-zinc-400">
-              WHAT THE PLAN UNLOCKS
-            </span>
-          </div>
-          <ul className="mt-5 space-y-3">
-            <TeamPerkItem text="The gold team badge on your callsign, every surface" />
-            <TeamPerkItem text="The square avatar: a company mark, not a face" />
-            <TeamPerkItem text="Up to 10 affiliated pilots wearing your mark on the board" />
-          </ul>
-        </div>
-
-        {/* the term — prices come from planTerms, never hardcoded here */}
-        <div className="flex flex-col gap-3">
-          {TEAM_TERM_ORDER.map((t) => {
-            const meta = TEAM_TERMS[t]
-            const selected = term === t
-            return (
-              <ChoiceCard
-                key={t}
-                selected={selected}
-                onClick={() => onTermChange(t)}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-zinc-400">
-                    {t}
-                  </span>
-                  {t === 'yearly' && (
-                    <span
-                      className={`font-mono text-[9px] tracking-[0.25em] px-2 py-1 rounded-full border ${
-                        selected ? 'mr-8' : ''
-                      }`}
-                      style={{
-                        color: `rgb(${GOLD})`,
-                        borderColor: `rgb(${GOLD} / 0.4)`,
-                        background: `rgb(${GOLD} / 0.07)`
-                      }}
-                    >
-                      2 MONTHS FREE
-                    </span>
-                  )}
-                </div>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-2xl font-semibold text-zinc-50">
-                    {meta.price}
-                  </span>
-                  <span className="font-mono text-[10px] tracking-[0.25em] text-zinc-500">
-                    {meta.unit}
-                  </span>
-                </div>
-                <div className="mt-1.5 font-mono text-[9px] tracking-[0.2em] text-zinc-500">
-                  {meta.context}
-                </div>
-                <p className="sr-only">{meta.announce}</p>
-              </ChoiceCard>
-            )
-          })}
-        </div>
-      </div>
-
-      <p className="mt-6 text-[13px] leading-relaxed text-zinc-500">
-        <span style={{ color: `rgb(${GOLD})` }}>*</span> Payment is followed
-        by hand identity verification. The badge unlocks on approval, within
-        24 hours.
-      </p>
-
-      <StageActions>
-        <GhostButton onClick={onBack}>Back</GhostButton>
-        <GhostButton onClick={onContinueSolo} noIcon>
-          Continue solo instead
-        </GhostButton>
-        <PrimaryButton onClick={onCheckout} disabled={saving}>
-          {saving ? 'Opening checkout…' : 'Field your team'}
-        </PrimaryButton>
-      </StageActions>
-    </StageShell>
-  )
-}
-
-function TeamPerkItem({ text }: { text: string }) {
-  return (
-    <li className="flex items-start gap-3 text-[13px] leading-snug text-zinc-300">
-      <span className="mt-[2px] shrink-0" style={{ color: `rgb(${GOLD})` }}>
-        <IconCheck size={14} />
+    <main className="flex min-h-screen flex-col items-center justify-center px-5 pb-16">
+      <span className="ui-rise flex">
+        <LiquidMark size={72} title="Cribble" />
       </span>
-      <span>{text}</span>
-    </li>
-  )
-}
-
-/* ============================================================
-   Privacy reassurance — the copy follows the chosen count mode
-   ============================================================ */
-
-function privacyContent(countMode: CountMode | null): {
-  title: React.ReactNode
-  subtitle: string
-  collect: string[]
-  never: string[]
-} {
-  const mode = countMode ?? 'browser'
-  switch (mode) {
-    case 'browser':
-      return {
-        title: (
-          <>
-            We count <em className="text-zinc-50">showing up</em>, not what
-            you say.
-          </>
-        ),
-        subtitle:
-          'The extension only measures which AI tools you visit and for how long. It never reads what you type, what the model says back, or your chat history.',
-        collect: [
-          'Domains you visit (chatgpt.com, claude.ai, …)',
-          'Active vs idle minutes per tab',
-          'Number of visits per tool',
-          'Sync timestamps for streak math'
-        ],
-        never: [
-          'Your prompts. Ever.',
-          "The model's responses",
-          'Your chat history or files',
-          'Keystrokes, clipboard, screens'
-        ]
-      }
-    case 'tokens':
-      return {
-        title: (
-          <>
-            We count <em className="text-zinc-50">the burn</em>, not your
-            code.
-          </>
-        ),
-        subtitle:
-          "The CLI reads your coding agents' local usage stats and syncs daily token totals. It never reads your code, your prompts, or what the model wrote back.",
-        collect: [
-          'Daily token totals per agent and model',
-          'Estimated cost of those tokens',
-          'The machine name you give each key',
-          'Sync timestamps for freshness'
-        ],
-        never: [
-          'Your code or diffs. Ever.',
-          'Prompts or model responses',
-          'File paths or repo names',
-          'Anything else on your machine'
-        ]
-      }
-    case 'both':
-      return {
-        title: (
-          <>
-            We count <em className="text-zinc-50">signals</em>, not what you
-            say.
-          </>
-        ),
-        subtitle:
-          'The extension measures which AI tools you visit and for how long; the CLI syncs daily token totals from your coding agents. Neither reads what you type or what the model says back.',
-        collect: [
-          'Domains you visit and active minutes',
-          'Daily token totals per agent and model',
-          'Estimated cost of the burn',
-          'Sync timestamps for streak math'
-        ],
-        never: [
-          'Your prompts or code. Ever.',
-          "The model's responses",
-          'Your chat history or files',
-          'Keystrokes, clipboard, screens'
-        ]
-      }
-    default: {
-      const exhaustive: never = mode
-      return exhaustive
-    }
-  }
-}
-
-function PrivacyStage({
-  step,
-  countMode,
-  onNext,
-  onBack
-}: {
-  step: number
-  countMode: CountMode | null
-  onNext: () => void
-  onBack: () => void
-}) {
-  const copy = privacyContent(countMode)
-  return (
-    <StageShell
-      step={step}
-      stage="privacy"
-      title={copy.title}
-      subtitle={copy.subtitle}
-    >
-      <div className="mt-9 grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="card-enter glass-lite rounded-2xl p-6">
-          <div className="flex items-center gap-2.5">
-            <IconActivity size={17} className="text-accent" />
-            <span className="font-mono text-[10px] tracking-[0.3em] text-zinc-400">
-              WHAT WE COLLECT
-            </span>
-          </div>
-          <ul className="mt-5 space-y-3">
-            {copy.collect.map((text) => (
-              <PrivacyItem key={text} text={text} />
-            ))}
-          </ul>
-        </div>
-        <div className="card-enter glass-lite rounded-2xl p-6">
-          <div className="flex items-center gap-2.5">
-            <IconShieldCheck size={17} className="text-zinc-300" />
-            <span className="font-mono text-[10px] tracking-[0.3em] text-zinc-400">
-              WHAT WE NEVER TOUCH
-            </span>
-          </div>
-          <ul className="mt-5 space-y-3">
-            {copy.never.map((text) => (
-              <PrivacyItem key={text} cross text={text} />
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      <StageActions>
-        <GhostButton onClick={onBack}>Back</GhostButton>
-        <PrimaryButton onClick={onNext}>Continue</PrimaryButton>
-      </StageActions>
-    </StageShell>
-  )
-}
-
-function PrivacyItem({ text, cross }: { text: string; cross?: boolean }) {
-  return (
-    <li className="flex items-start gap-3 text-[13px] leading-snug text-zinc-300">
-      {cross ? (
-        <IconX size={14} className="mt-[2px] shrink-0 text-zinc-600" />
-      ) : (
-        <IconCheck size={14} className="mt-[2px] shrink-0 text-accent" />
-      )}
-      <span>{text}</span>
-    </li>
-  )
-}
-
-/* ============================================================
-   Role
-   ============================================================ */
-
-function RoleStage({
-  step,
-  value,
-  onChange,
-  onNext,
-  onBack
-}: {
-  step: number
-  value: string | null
-  onChange: (v: string) => void
-  onNext: () => void
-  onBack: () => void
-}) {
-  return (
-    <StageShell
-      step={step}
-      stage="role"
-      title="What do you do?"
-      subtitle="Used for recaps and the board. Change it later in your profile."
-    >
-      <div className="mt-9 grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        {ROLES.map((r) => (
-          <ChoiceCard
-            key={r.id}
-            selected={value === r.id}
-            onClick={() => onChange(r.id)}
-          >
-            <CardIcon icon={r.icon} selected={value === r.id} />
-            <div className="mt-3.5 text-sm font-semibold text-zinc-100">
-              {r.label}
-            </div>
-            <div className="mt-0.5 text-xs text-zinc-500">{r.hint}</div>
-          </ChoiceCard>
-        ))}
-      </div>
-
-      <StageActions>
-        <GhostButton onClick={onBack}>Back</GhostButton>
-        <PrimaryButton onClick={onNext} disabled={!value}>
-          Continue
-        </PrimaryButton>
-      </StageActions>
-    </StageShell>
-  )
-}
-
-/* ============================================================
-   Goal
-   ============================================================ */
-
-function GoalStage({
-  step,
-  value,
-  onChange,
-  onNext,
-  onBack
-}: {
-  step: number
-  value: string | null
-  onChange: (v: string) => void
-  onNext: () => void
-  onBack: () => void
-}) {
-  return (
-    <StageShell
-      step={step}
-      stage="goal"
-      title="What is this for?"
-      subtitle="The main reason you open these tools."
-    >
-      <div className="mt-9 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-        {GOALS.map((g) => (
-          <ChoiceCard
-            key={g.id}
-            selected={value === g.id}
-            onClick={() => onChange(g.id)}
-          >
-            <div className="flex items-center gap-3">
-              <CardIcon icon={g.icon} selected={value === g.id} />
-              <div>
-                <div className="text-sm font-semibold text-zinc-100">
-                  {g.label}
-                </div>
-                <div className="mt-0.5 text-xs text-zinc-500">{g.hint}</div>
-              </div>
-            </div>
-          </ChoiceCard>
-        ))}
-      </div>
-
-      <StageActions>
-        <GhostButton onClick={onBack}>Back</GhostButton>
-        <PrimaryButton onClick={onNext} disabled={!value}>
-          Continue
-        </PrimaryButton>
-      </StageActions>
-    </StageShell>
-  )
-}
-
-/* ============================================================
-   Top tools (multi-select), the questionnaire's last stop
-   ============================================================ */
-
-function ToolsStage({
-  step,
-  value,
-  onChange,
-  onSubmit,
-  onBack,
-  saving,
-  finalStep
-}: {
-  step: number
-  value: string[]
-  onChange: (v: string[]) => void
-  onSubmit: () => void
-  onBack: () => void
-  saving: boolean
-  /** True when nothing follows on the active path — only then may the CTA
-   *  promise the dashboard. */
-  finalStep: boolean
-}) {
-  const toggle = (id: string) => {
-    if (value.includes(id)) onChange(value.filter((x) => x !== id))
-    else if (value.length < 4) onChange([...value, id])
-  }
-
-  const ctaLabel = finalStep ? 'Enter dashboard' : 'Continue'
-  const busyLabel = finalStep ? 'Opening dashboard…' : 'Saving…'
-
-  return (
-    <StageShell
-      step={step}
-      stage="tools"
-      title="Which tools do you open most?"
-      subtitle={`Up to four. The rest shows up once tracking is on. ${value.length}/4`}
-    >
-      <div className="mt-9 space-y-6">
-        {TOOL_GROUPS.map((group, groupIdx) => (
-          <div key={group.label ?? `ungrouped-${groupIdx}`}>
-            {group.label && (
-              <div className="mb-2.5 font-mono text-[9px] tracking-[0.3em] text-zinc-600">
-                {group.label}
-              </div>
-            )}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-              {group.tools.map((t) => {
-                const selected = value.includes(t.id)
-                const atCap = !selected && value.length >= 4
-                return (
-                  <ChoiceCard
-                    key={t.id}
-                    selected={selected}
-                    onClick={() => !atCap && toggle(t.id)}
-                    disabled={atCap}
-                  >
-                    <div className="flex items-center gap-3">
-                      <CardIcon icon={t.icon} selected={selected} />
-                      <span className="text-sm font-semibold text-zinc-100">
-                        {t.label}
-                      </span>
-                    </div>
-                  </ChoiceCard>
-                )
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <StageActions>
-        <GhostButton onClick={onBack}>Back</GhostButton>
-        <PrimaryButton onClick={onSubmit} disabled={saving}>
-          {saving ? busyLabel : ctaLabel}
-        </PrimaryButton>
-      </StageActions>
-    </StageShell>
+      <h1 className="ui-rise ui-title mt-6" style={{ ['--ui-delay' as string]: '90ms' }}>
+        Welcome to Cribble
+      </h1>
+    </main>
   )
 }

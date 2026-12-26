@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import {
@@ -17,35 +17,26 @@ import {
   usdDisplayParts
 } from '@/lib/tokenLeaderboard'
 import type { TokenUsageResponse } from '@/lib/userTokenUsage'
-import {
-  IconCheck,
-  IconCopy,
-  IconTerminal
-} from '@/components/welcome/icons'
-import {
-  ChoiceCard,
-  GhostButton,
-  MarkDoneButton,
-  PhaseCard,
-  PrimaryButton,
-  StageActions,
-  StageShell
-} from '@/components/welcome/shared'
-import {
-  CRIBBLE_EASE,
-  welcomeMotionReduced
-} from '@/components/welcome/welcomeMotion'
+import { Button, IconButton, StatusLine } from '@/components/ui/controls'
+import { BeatFoot } from '@/components/welcome/BeatFoot'
+import { IconCheck, IconCopy } from '@/components/welcome/icons'
+import { ChoiceCard, ChoiceChip, StageActions, StageShell } from '@/components/welcome/shared'
+import type { CueStep } from '@/components/welcome/StepCue'
+import { useBeatSwap } from '@/components/welcome/useBeatSwap'
+import { welcomeMotionReduced } from '@/components/welcome/welcomeMotion'
 import type { AgentProgressSnapshot } from '@/components/welcome/welcomeProgress'
 
 const SYNC_POLL_MS = 4_000
+const COPIED_MS = 1_800
 
-type AgentPhase = 'install' | 'key' | 'connect' | 'sync'
+export type AgentPhase = 'install' | 'key' | 'connect' | 'sync'
+type AgentBeat = AgentPhase | 'synced'
 
-const AGENT_PHASES: { id: AgentPhase; label: string }[] = [
-  { id: 'install', label: 'INSTALL' },
-  { id: 'key', label: 'KEY' },
-  { id: 'connect', label: 'CONNECT' },
-  { id: 'sync', label: 'SYNC' }
+export const AGENT_PHASES: readonly (CueStep & { id: AgentPhase })[] = [
+  { id: 'install', label: 'Install the CLI' },
+  { id: 'key', label: 'Create a key' },
+  { id: 'connect', label: 'Connect' },
+  { id: 'sync', label: 'First sync' }
 ]
 
 interface MintedKey {
@@ -111,34 +102,31 @@ function readSyncPreview(data: unknown): SyncPreview | null {
 }
 
 /**
- * The welcome flow's centerpiece: a mission-control panel that walks
- * INSTALL → KEY → CONNECT → SYNC, mints the agent key inline, listens for
- * the account's first token sync, then asks the Burn Board question as two
- * explicit consent cards. Ember is the hue here — this is a token surface.
+ * The token lane's setup stage: install the CLI, create this machine's key,
+ * connect, sync. One card with only the current step in it, like the browser
+ * lane's. The last step is heard, not claimed: the page polls until the
+ * account's first token sync is stored, then asks whether to publish it.
  */
 export function AgentLinkStage({
-  step,
   initialProgress,
   onProgress,
+  onPhase,
   onFinish
 }: {
-  step: number
   /** Phase booleans restored by session resume. The minted key itself is
-   *  never persisted (shown once by design), so a resumed KEY phase mints
+   *  never persisted (shown once by design), so a resumed KEY step mints
    *  again or takes the "I already have a key" path. */
   initialProgress: AgentProgressSnapshot
   /** Mirrors phase-boolean changes up to the page, which persists them. */
   onProgress: (next: AgentProgressSnapshot) => void
+  /** The step on screen, for the page's step cue; null once synced. */
+  onPhase: (phase: AgentPhase | null) => void
   /** Terminal navigation — the page owns the router. */
   onFinish: (path: string) => void
 }) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const railLineRef = useRef<HTMLDivElement>(null)
-  const radarRef = useRef<HTMLSpanElement>(null)
-  const checkRef = useRef<HTMLSpanElement>(null)
   const tokensRef = useRef<HTMLSpanElement>(null)
   const usdRef = useRef<HTMLSpanElement>(null)
-  const lastPlatformRef = useRef<AgentPlatformId>(DEFAULT_AGENT_PLATFORM)
 
   const [installDone, setInstallDone] = useState(initialProgress.installDone)
   const [connectDone, setConnectDone] = useState(initialProgress.connectDone)
@@ -148,8 +136,6 @@ export function AgentLinkStage({
   const [mintedKey, setMintedKey] = useState<MintedKey | null>(null)
   const [keySkipped, setKeySkipped] = useState(initialProgress.keySkipped)
   const [mintError, setMintError] = useState<string | null>(null)
-  const [keyCopied, setKeyCopied] = useState(false)
-  const [copiedCommand, setCopiedCommand] = useState<string | null>(null)
   const [preview, setPreview] = useState<SyncPreview | null>(null)
   const [consent, setConsent] = useState<ConsentState>({ phase: 'idle' })
   const [consentError, setConsentError] = useState<string | null>(null)
@@ -162,7 +148,7 @@ export function AgentLinkStage({
 
   // Open on the command this visitor can actually run. Deliberately an
   // effect: the server has no navigator, so detecting during render would
-  // hydrate a different chip than it painted. A manual pick outlives it —
+  // hydrate a different choice than it painted. A manual pick outlives it —
   // this only ever fires on mount.
   useEffect(() => {
     setPlatform(detectAgentPlatform())
@@ -175,8 +161,9 @@ export function AgentLinkStage({
     connect: connectDone || synced,
     sync: synced
   }
-  const doneCount = AGENT_PHASES.filter((p) => phaseDone[p.id]).length
-  const activePhase = AGENT_PHASES.find((p) => !phaseDone[p.id])?.id ?? null
+  const beat: AgentBeat = AGENT_PHASES.find((p) => !phaseDone[p.id])?.id ?? 'synced'
+  const shown = useBeatSwap(rootRef, beat)
+  useEffect(() => onPhase(shown === 'synced' ? null : shown), [onPhase, shown])
 
   // Listen for the first sync. Starts immediately (an account that synced
   // before skips straight to the ask) and stops once detected or unmounted.
@@ -211,7 +198,6 @@ export function AgentLinkStage({
     if (minting || !label) return
     setMinting(true)
     setMintError(null)
-    setKeyCopied(false)
     try {
       const res = await fetch('/api/user/agent-keys', {
         method: 'POST',
@@ -234,31 +220,9 @@ export function AgentLinkStage({
     }
   }, [machineLabel, minting])
 
-  const copyKey = useCallback(async () => {
-    if (!mintedKey) return
-    try {
-      await navigator.clipboard.writeText(mintedKey.key)
-      setKeyCopied(true)
-      setMintError(null)
-    } catch {
-      setMintError(
-        'Could not copy automatically. Select the key and copy it manually.'
-      )
-    }
-  }, [mintedKey])
-
-  const copyCommand = useCallback(async (id: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopiedCommand(id)
-    } catch {
-      setCopiedCommand(null)
-    }
-  }, [])
-
   const chooseSharing = useCallback(
     async (join: boolean) => {
-      if (consent.phase !== 'idle') return
+      if (consent.phase === 'saving') return
       setConsent({ phase: 'saving', join })
       setConsentError(null)
       try {
@@ -287,645 +251,360 @@ export function AgentLinkStage({
     [consent.phase]
   )
 
-  // Progress line grows as phases complete. Reduced motion snaps.
+  // The totals count up. React already renders the exact final numbers, so
+  // reduced motion has nothing to do.
   useGSAP(
     () => {
-      const line = railLineRef.current
-      if (!line) return
-      const progress = doneCount / AGENT_PHASES.length
-      if (welcomeMotionReduced()) {
-        gsap.set(line, { scaleX: progress })
-        return
-      }
-      gsap.to(line, {
-        scaleX: progress,
-        duration: 0.7,
-        ease: CRIBBLE_EASE,
-        overwrite: 'auto'
-      })
-    },
-    { scope: rootRef, dependencies: [doneCount] }
-  )
-
-  // Wipe the install command when the platform actually changes, so the
-  // swap reads as a swap instead of a silent text substitution. Comparing
-  // against the last value (rather than a mounted flag) keeps the card's
-  // own entrance animation unaccompanied through StrictMode's remount.
-  useGSAP(
-    () => {
-      const previous = lastPlatformRef.current
-      lastPlatformRef.current = platform
-      if (previous === platform || welcomeMotionReduced()) return
-      gsap.fromTo(
-        '.agent-install',
-        { autoAlpha: 0, y: -6 },
-        { autoAlpha: 1, y: 0, duration: 0.35, ease: CRIBBLE_EASE }
-      )
-    },
-    { scope: rootRef, dependencies: [platform] }
-  )
-
-  // Radar pulse while listening. revertOnUpdate kills the loop the moment
-  // sync lands; reduced motion never starts it (static ring + dot).
-  useGSAP(
-    () => {
-      if (synced || welcomeMotionReduced()) return
-      gsap.fromTo(
-        '.agent-radar-ring',
-        { scale: 0.55, autoAlpha: 0.7 },
-        {
-          scale: 2.4,
-          autoAlpha: 0,
-          duration: 2,
-          repeat: -1,
-          ease: 'power1.out',
-          stagger: 0.65
-        }
-      )
-    },
-    { scope: rootRef, dependencies: [synced], revertOnUpdate: true }
-  )
-
-  // One-time key reveal, wiped left-to-right. The CONNECT card eases into
-  // view alongside it — the key's whole point is the paste that follows.
-  useGSAP(
-    () => {
-      if (!mintedKey) return
-      const reduced = welcomeMotionReduced()
-      rootRef.current
-        ?.querySelector('[data-phase="connect"]')
-        ?.scrollIntoView({
-          block: 'nearest',
-          behavior: reduced ? 'auto' : 'smooth'
-        })
-      if (reduced) return
-      gsap.fromTo(
-        '.agent-key-reveal',
-        { clipPath: 'inset(0 100% 0 0)' },
-        { clipPath: 'inset(0 0% 0 0)', duration: 0.6, ease: CRIBBLE_EASE }
-      )
-    },
-    { scope: rootRef, dependencies: [mintedKey] }
-  )
-
-  // Signal acquisition: collapse the radar, pop the check, expand the
-  // preview, count the burn up. Reduced motion snaps to the final states
-  // (React already renders the exact final numbers as text).
-  useGSAP(
-    () => {
-      if (!preview) return
-      const radar = radarRef.current
-      const check = checkRef.current
-      // Ease the acquisition into view: the bottom-most consent card pulls
-      // the preview along with it. Fired as the timeline starts so the
-      // scroll and the reveal read as one moment.
-      const consents = rootRef.current?.querySelectorAll('.agent-consent')
-      const scrollTarget =
-        consents && consents.length > 0
-          ? consents[consents.length - 1]
-          : rootRef.current?.querySelector('.agent-preview')
-      scrollTarget?.scrollIntoView({
-        block: 'nearest',
-        behavior: welcomeMotionReduced() ? 'auto' : 'smooth'
-      })
-      if (welcomeMotionReduced()) {
-        if (radar) gsap.set(radar, { autoAlpha: 0 })
-        if (check) gsap.set(check, { autoAlpha: 1, scale: 1 })
-        return
-      }
-      const tl = gsap.timeline({ defaults: { ease: CRIBBLE_EASE } })
-      if (radar) {
-        tl.to(radar, {
-          scale: 0.4,
-          autoAlpha: 0,
-          duration: 0.3,
-          ease: 'power2.in'
-        })
-      }
-      if (check) {
-        tl.fromTo(
-          check,
-          { scale: 0.4, autoAlpha: 0 },
-          { scale: 1, autoAlpha: 1, duration: 0.5, ease: 'back.out(2.2)' },
-          '-=0.05'
-        )
-      }
-      tl.fromTo(
-        '.agent-preview',
-        { autoAlpha: 0, y: 10, scale: 0.98 },
-        { autoAlpha: 1, y: 0, scale: 1, duration: 0.5 },
-        '-=0.2'
-      )
-      tl.fromTo(
-        '.agent-consent',
-        { autoAlpha: 0, y: 10 },
-        { autoAlpha: 1, y: 0, duration: 0.45, stagger: 0.07 },
-        '-=0.25'
-      )
-
+      if (!preview || shown !== 'synced' || welcomeMotionReduced()) return
       const tokensEl = tokensRef.current
       const usdEl = usdRef.current
       const tokensTarget = Number(preview.totalTokens)
       const usdTarget = Number(preview.storedCostUsd)
-      if (
-        tokensEl &&
-        usdEl &&
-        Number.isFinite(tokensTarget) &&
-        Number.isFinite(usdTarget)
-      ) {
-        const finalTokens = formatCompactTokenCount(preview.totalTokens)
-        const finalUsd = usdDisplayParts(preview.storedCostUsd).number
-        const counter = { tokens: 0, usd: 0 }
-        tl.to(
-          counter,
-          {
-            tokens: tokensTarget,
-            usd: usdTarget,
-            duration: 1.1,
-            ease: 'power2.out',
-            snap: { tokens: 1 },
-            onUpdate: () => {
-              tokensEl.textContent = formatCompactTokenCount(
-                String(Math.round(counter.tokens))
-              )
-              usdEl.textContent = usdDisplayParts(counter.usd.toFixed(2)).number
-            },
-            // Land exactly on the strings React rendered, so a later
-            // re-render can't shift the digits.
-            onComplete: () => {
-              tokensEl.textContent = finalTokens
-              usdEl.textContent = finalUsd
-            }
-          },
-          '-=0.35'
-        )
+      if (!tokensEl || !usdEl || !Number.isFinite(tokensTarget) || !Number.isFinite(usdTarget)) {
+        return
       }
+      const finalTokens = formatCompactTokenCount(preview.totalTokens)
+      const finalUsd = usdDisplayParts(preview.storedCostUsd).number
+      const counter = { tokens: 0, usd: 0 }
+      gsap.to(counter, {
+        tokens: tokensTarget,
+        usd: usdTarget,
+        duration: 1.1,
+        ease: 'power2.out',
+        snap: { tokens: 1 },
+        onUpdate: () => {
+          tokensEl.textContent = formatCompactTokenCount(String(Math.round(counter.tokens)))
+          usdEl.textContent = usdDisplayParts(counter.usd.toFixed(2)).number
+        },
+        // Land exactly on the strings React rendered, so a later re-render
+        // can't shift the digits.
+        onComplete: () => {
+          tokensEl.textContent = finalTokens
+          usdEl.textContent = finalUsd
+        }
+      })
     },
-    { scope: rootRef, dependencies: [preview] }
+    { scope: rootRef, dependencies: [preview, shown] }
   )
 
   const installTarget = agentPlatform(platform)
   const topAgentName = preview ? tokenAgentLabel(preview.topAgent) : null
   const maxKeysHit = mintError?.includes('Maximum of 5') === true
+  const copy = BEAT_COPY[shown]
+  const chosen =
+    consent.phase === 'idle' ? null : consent.phase === 'saving' ? consent.join : consent.joined
 
   return (
-    <StageShell
-      step={step}
-      stage="agent"
-      title="Link your coding agent."
-      subtitle="Four commands wire your agents' token burn into Cribble. Keep this page open. It hears the first sync land."
-    >
-      <div ref={rootRef}>
-        {/* Phase rail */}
-        <div className="card-enter glass-lite mt-9 rounded-2xl p-6">
-          <div className="flex items-center gap-2.5">
-            <span className="text-ember">
-              <IconTerminal size={17} />
-            </span>
-            <span className="font-mono text-[10px] tracking-[0.3em] text-zinc-400">
-              CRIBBLE AGENT · LINK SEQUENCE
-            </span>
-          </div>
-          <div className="mt-5 flex items-center justify-between">
-            {AGENT_PHASES.map((phase) => (
-              <span
-                key={phase.id}
-                className={`font-mono text-[9px] tracking-[0.25em] transition-colors duration-300 ${
-                  phaseDone[phase.id]
-                    ? 'text-ember'
-                    : activePhase === phase.id
-                    ? 'text-zinc-200'
-                    : 'text-zinc-600'
-                }`}
-              >
-                {phase.label}
-              </span>
-            ))}
-          </div>
-          <div className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-zinc-900">
-            <div
-              ref={railLineRef}
-              className="h-full origin-left scale-x-0 rounded-full bg-ember"
-            />
-          </div>
-        </div>
-
-        <div className="mt-3 space-y-3">
-          <PhaseCard
-            id="install"
-            index="01"
-            label="INSTALL"
-            title="Install the CLI"
-            done={phaseDone.install}
-            active={activePhase === 'install'}
-            tone="ember"
-          >
-            <PlatformPicker selected={platform} onSelect={setPlatform} />
-            <div className="agent-install mt-3">
-              {/* Keyed on the command text, not the platform: COPIED must
-                  never vouch for a line they haven't copied, but Linux and
-                  Windows share one command and shouldn't reset each other. */}
-              <CommandBlock
-                id={`install:${installTarget.install}`}
-                command={installTarget.install}
-                copiedCommand={copiedCommand}
-                onCopy={copyCommand}
-              />
-              <p className="mt-2 text-xs leading-relaxed text-zinc-600">
-                {installTarget.beta
-                  ? `Needs Node 18+. ${installTarget.label} tracking is in beta — every step after this one is identical.`
-                  : 'Needs Node 18+.'}
-              </p>
-            </div>
-            {!phaseDone.install && (
-              <MarkDoneButton onClick={() => setInstallDone(true)}>
-                RAN IT
-              </MarkDoneButton>
-            )}
-          </PhaseCard>
-
-          <PhaseCard
-            id="key"
-            index="02"
-            label="KEY"
-            title="Mint a key for this machine"
-            done={phaseDone.key}
-            active={activePhase === 'key'}
-            tone="ember"
-          >
-            {mintedKey ? (
-              <div className="agent-key-reveal space-y-3">
-                <p className="text-xs leading-relaxed text-zinc-500">
-                  You get one look at this. Copy it, then paste it when{' '}
-                  <span className="font-data text-zinc-300">
-                    {AGENT_CLI_COMMANDS.connect}
-                  </span>{' '}
-                  asks.
-                </p>
-                <code className="block select-all break-all rounded-lg border border-zinc-800 bg-black/60 px-3.5 py-2.5 font-data text-[12.5px] leading-5 text-zinc-100">
-                  {mintedKey.key}
-                </code>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-[9px] tracking-[0.25em] text-zinc-600">
-                    {mintedKey.label.toUpperCase()}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void copyKey()}
-                    className="press-scale inline-flex items-center gap-1.5 rounded-full border border-zinc-800 px-3.5 py-1.5 font-mono text-[9px] tracking-[0.25em] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
-                  >
-                    <IconCopy size={11} />
-                    {keyCopied ? 'COPIED' : 'COPY KEY'}
-                  </button>
-                </div>
-              </div>
-            ) : keySkipped ? (
-              <p className="text-xs leading-relaxed text-zinc-500">
-                Using a key you already have. Manage keys any time in
-                Settings → Token tracker CLI.
-              </p>
-            ) : (
+    <div ref={rootRef}>
+      <StageShell
+        title={<span className="beat-swap block">{copy.title}</span>}
+        subtitle={<span className="beat-swap block">{copy.subtitle}</span>}
+      >
+        <div className="card-enter ui-card overflow-hidden">
+          <div className="beat-swap">
+            {shown === 'install' && (
               <>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    value={machineLabel}
-                    onChange={(event) => setMachineLabel(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') void mintKey()
-                    }}
-                    placeholder="Personal MacBook"
-                    autoComplete="off"
-                    maxLength={40}
-                    disabled={minting}
-                    aria-label="Machine name"
-                    className="w-full rounded-lg border border-zinc-800 bg-black/60 px-3.5 py-2.5 text-[13px] text-zinc-100 outline-none transition-colors placeholder:text-zinc-600 focus:border-zinc-500 sm:w-64"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void mintKey()}
-                    disabled={minting || !machineLabel.trim()}
-                    className="press-scale shrink-0 rounded-lg px-4 py-2.5 text-[13px] font-semibold transition-all duration-300 disabled:cursor-not-allowed disabled:opacity-30"
-                    style={{
-                      background: 'var(--foreground)',
-                      color: 'var(--background)'
-                    }}
-                  >
-                    {minting ? 'Creating…' : 'Create key'}
-                  </button>
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-zinc-600">
-                  Name this computer so you can recognize and revoke its
-                  access later.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setKeySkipped(true)}
-                  className="mt-2 font-mono text-[9px] tracking-[0.25em] text-zinc-600 transition-colors hover:text-zinc-300"
+                <BeatBody>
+                  <div role="group" aria-label="Your operating system" className="flex flex-wrap gap-2.5">
+                    {AGENT_PLATFORMS.map((option) => (
+                      <ChoiceChip
+                        key={option.id}
+                        selected={option.id === platform}
+                        onClick={() => setPlatform(option.id)}
+                      >
+                        <span>{option.label}</span>
+                      </ChoiceChip>
+                    ))}
+                  </div>
+                  <CopyField key={installTarget.install} label="Install command" text={installTarget.install} />
+                </BeatBody>
+                <Foot
+                  status={
+                    <StatusLine
+                      kind="plain"
+                      title="Run it in your terminal"
+                      note={
+                        installTarget.beta
+                          ? `Needs Node 18 or newer. ${installTarget.label} tracking is in beta.`
+                          : 'Needs Node 18 or newer.'
+                      }
+                    />
+                  }
                 >
-                  I ALREADY HAVE A KEY
-                </button>
+                  <Button variant="primary" onClick={() => setInstallDone(true)}>
+                    Continue
+                  </Button>
+                </Foot>
               </>
             )}
-            {mintError && (
-              <p
-                role="alert"
-                className="mt-3 text-xs leading-relaxed text-ember"
-              >
-                {mintError}
-                {maxKeysHit && ' Revoke one in Settings → Token tracker CLI.'}
-              </p>
-            )}
-          </PhaseCard>
 
-          <PhaseCard
-            id="connect"
-            index="03"
-            label="CONNECT"
-            title="Bind the key"
-            done={phaseDone.connect}
-            active={activePhase === 'connect'}
-            tone="ember"
-          >
-            <CommandBlock
-              id="connect"
-              command={AGENT_CLI_COMMANDS.connect}
-              copiedCommand={copiedCommand}
-              onCopy={copyCommand}
-            />
-            <p className="mt-2 text-xs leading-relaxed text-zinc-600">
-              Paste the key when it prompts you.
-            </p>
-            {!phaseDone.connect && (
-              <MarkDoneButton onClick={() => setConnectDone(true)}>
-                RAN IT
-              </MarkDoneButton>
+            {shown === 'key' && (
+              <>
+                <BeatBody>
+                  <label className="block">
+                    <span className="ui-heading block">Computer name</span>
+                    <input
+                      value={machineLabel}
+                      onChange={(event) => setMachineLabel(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void mintKey()
+                      }}
+                      placeholder="Personal MacBook"
+                      autoComplete="off"
+                      maxLength={40}
+                      disabled={minting}
+                      className="ui-field mt-2 w-full px-3.5 text-[15px] placeholder:text-ui-ink-3 sm:max-w-[360px]"
+                    />
+                  </label>
+                  {mintError && (
+                    <p role="alert" className="ui-small text-ui-accent-text">
+                      {mintError}
+                      {maxKeysHit && ' Revoke one in Settings, under Token tracker CLI.'}
+                    </p>
+                  )}
+                  <p>
+                    <button
+                      type="button"
+                      onClick={() => setKeySkipped(true)}
+                      className="ui-link text-[14px] leading-5"
+                    >
+                      Use a key I already have
+                    </button>
+                  </p>
+                </BeatBody>
+                <Foot
+                  status={
+                    <StatusLine
+                      kind="plain"
+                      title="You see the key once"
+                      note="It comes up on the next step, ready to paste."
+                    />
+                  }
+                >
+                  <Button onClick={() => setInstallDone(false)}>Back</Button>
+                  <Button
+                    variant="primary"
+                    onClick={() => void mintKey()}
+                    disabled={minting || !machineLabel.trim()}
+                  >
+                    {minting ? 'Creating key…' : 'Create key'}
+                  </Button>
+                </Foot>
+              </>
             )}
-          </PhaseCard>
 
-          <PhaseCard
-            id="sync"
-            index="04"
-            label="SYNC"
-            title="Send the first burn"
-            done={phaseDone.sync}
-            active={activePhase === 'sync'}
-            tone="ember"
-          >
-            <CommandBlock
-              id="sync"
-              command={AGENT_CLI_COMMANDS.sync}
-              copiedCommand={copiedCommand}
-              onCopy={copyCommand}
-            />
-            <div className="mt-4 flex items-center gap-3.5">
-              <span className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center">
-                <span
-                  ref={radarRef}
-                  className="absolute inset-0 inline-flex items-center justify-center"
+            {shown === 'connect' && (
+              <>
+                <BeatBody>
+                  <CopyField label="Run this" text={AGENT_CLI_COMMANDS.connect} />
+                  {mintedKey && <CopyField label="Then paste this key" text={mintedKey.key} />}
+                </BeatBody>
+                <Foot
+                  status={
+                    mintedKey ? (
+                      <StatusLine
+                        kind="plain"
+                        title={`Key for ${mintedKey.label}`}
+                        note="Copy it now. It isn’t shown again."
+                      />
+                    ) : (
+                      <StatusLine
+                        kind="plain"
+                        title="Paste your key when it asks"
+                        note="Your keys are in Settings, under Token tracker CLI."
+                      />
+                    )
+                  }
                 >
-                  <span
-                    className="agent-radar-ring absolute inset-0 rounded-full border"
-                    style={{ borderColor: 'rgb(var(--ember-rgb) / 0.5)' }}
-                  />
-                  <span
-                    className="agent-radar-ring absolute inset-0 rounded-full border"
-                    style={{ borderColor: 'rgb(var(--ember-rgb) / 0.5)' }}
-                  />
-                  <span className="h-1.5 w-1.5 rounded-full bg-ember" />
-                </span>
-                <span
-                  ref={checkRef}
-                  className="invisible inline-flex h-6 w-6 items-center justify-center rounded-full bg-ember text-black opacity-0"
+                  {!mintedKey && <Button onClick={() => setKeySkipped(false)}>Back</Button>}
+                  <Button variant="primary" onClick={() => setConnectDone(true)}>
+                    Continue
+                  </Button>
+                </Foot>
+              </>
+            )}
+
+            {shown === 'sync' && (
+              <>
+                <BeatBody>
+                  <CopyField label="Run this" text={AGENT_CLI_COMMANDS.sync} />
+                  <p className="ui-small">
+                    To keep it syncing in the background, run{' '}
+                    <code className="font-data text-ui-ink">{AGENT_CLI_COMMANDS.autoSync}</code>.
+                  </p>
+                </BeatBody>
+                <Foot
+                  status={
+                    <StatusLine
+                      kind="live"
+                      title="Listening for your first sync"
+                      note="This page moves on when it lands."
+                    />
+                  }
                 >
-                  <IconCheck size={12} />
-                </span>
-              </span>
-              <span
-                className={`font-mono text-[10px] tracking-[0.3em] ${
-                  synced ? 'text-ember' : 'text-zinc-500'
-                }`}
-              >
-                {synced ? 'FIRST SYNC RECEIVED' : 'LISTENING FOR FIRST SYNC…'}
-              </span>
-            </div>
-            <p className="mt-3 font-mono text-[9px] tracking-[0.2em] text-zinc-600">
-              PREFER AUTOMATIC?{' '}
-              <span className="text-zinc-400">
-                {AGENT_CLI_COMMANDS.autoSync}
-              </span>{' '}
-              KEEPS SYNCING IN THE BACKGROUND.
-            </p>
-          </PhaseCard>
+                  <Button onClick={() => setConnectDone(false)}>Back</Button>
+                </Foot>
+              </>
+            )}
+
+            {shown === 'synced' && preview && (
+              <div className="p-5 sm:p-6">
+                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span
+                    ref={tokensRef}
+                    className="text-[56px] font-semibold tabular-nums leading-none tracking-[-0.04em] sm:text-[72px]"
+                  >
+                    {formatCompactTokenCount(preview.totalTokens)}
+                  </span>
+                  <span className="ui-body">tokens</span>
+                </p>
+                <p className="ui-body mt-3 tabular-nums">
+                  About $<span ref={usdRef}>{usdDisplayParts(preview.storedCostUsd).number}</span>
+                  {topAgentName && `, mostly ${topAgentName}`}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
 
-        {preview && (
-          <div
-            className="agent-preview glass-lite mt-3 rounded-2xl p-6"
-            style={{ borderColor: 'rgb(var(--ember-rgb) / 0.4)' }}
-          >
-            <div className="font-mono text-[10px] tracking-[0.3em] text-zinc-400">
-              SIGNAL ACQUIRED
-            </div>
-            <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-data">
-              <span className="text-3xl font-semibold text-ember">
-                <span ref={tokensRef}>
-                  {formatCompactTokenCount(preview.totalTokens)}
-                </span>{' '}
-                <span className="text-base font-normal">tokens</span>
-              </span>
-              <span className="text-zinc-600">·</span>
-              <span className="text-xl text-zinc-200">
-                ~$
-                <span ref={usdRef}>
-                  {usdDisplayParts(preview.storedCostUsd).number}
-                </span>
-              </span>
-              {topAgentName && (
-                <>
-                  <span className="text-zinc-600">·</span>
-                  <span className="text-sm text-zinc-400">{topAgentName}</span>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        {synced && consent.phase !== 'done' && (
-          <>
-            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+        {shown === 'synced' ? (
+          <div className="beat-swap">
+            <h2 className="ui-heading mt-8">Show these totals on the Burn Board?</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <ChoiceCard
-                className="agent-consent"
-                selected={consent.phase === 'saving' && consent.join}
+                selected={chosen === true}
                 disabled={consent.phase === 'saving'}
                 onClick={() => void chooseSharing(true)}
-                large
-              >
-                <div className="text-base font-semibold text-zinc-100">
-                  Join the public Burn Board
-                </div>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-500">
-                  Publishes your username, aggregate token totals, estimated
-                  cost, and agent/model breakdowns. Raw usage and machine
-                  details stay private. Leave any time.
-                </p>
-              </ChoiceCard>
+                title="Join the Burn Board"
+                body="Shows your username, token totals, estimated cost and the agents and models behind them."
+              />
               <ChoiceCard
-                className="agent-consent"
-                selected={consent.phase === 'saving' && !consent.join}
+                selected={chosen === false}
                 disabled={consent.phase === 'saving'}
                 onClick={() => void chooseSharing(false)}
-                large
-              >
-                <div className="text-base font-semibold text-zinc-100">
-                  Keep usage private
-                </div>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-500">
-                  Your burn stays on your own token dashboard. Nothing is
-                  ranked or published. You can join the board later in
-                  Settings.
-                </p>
-              </ChoiceCard>
+                title="Keep them private"
+                body="Only you see them. You can join later in Settings."
+              />
             </div>
             {consentError && (
-              <p role="alert" className="mt-3 text-xs leading-relaxed text-ember">
+              <p role="alert" className="ui-small mt-3 text-ui-accent-text">
                 {consentError}
               </p>
             )}
-          </>
-        )}
-
-        {consent.phase === 'done' && (
-          <div className="note-enter glass-lite mt-3 rounded-2xl p-6">
-            <div className="font-mono text-[10px] tracking-[0.3em] text-zinc-400">
-              {consent.joined ? 'ENTRY CONFIRMED' : 'KEPT PRIVATE'}
-            </div>
-            <p className="mt-2 text-[13px] leading-relaxed text-zinc-500">
-              {consent.joined
-                ? 'Your burn is live on the public board. Go see where you land.'
-                : 'Your totals stay yours. The token dashboard keeps the full picture, and Settings can put you on the board any time.'}
-            </p>
+            <StageActions>
+              {consent.phase !== 'done' ? (
+                <Button onClick={() => onFinish('/dashboard/tokens')}>Decide later</Button>
+              ) : consent.joined ? (
+                <>
+                  <Button onClick={() => onFinish('/dashboard/tokens')}>Open token dashboard</Button>
+                  <Button
+                    variant="primary"
+                    onClick={() => onFinish('/leaderboard?view=tokens&welcome=1')}
+                  >
+                    See the Burn Board
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button onClick={() => onFinish('/leaderboard?view=tokens')}>
+                    See the Burn Board
+                  </Button>
+                  <Button variant="primary" onClick={() => onFinish('/dashboard/tokens')}>
+                    Open token dashboard
+                  </Button>
+                </>
+              )}
+            </StageActions>
           </div>
-        )}
-
-        <StageActions>
-          {consent.phase === 'done' ? (
-            consent.joined ? (
-              <>
-                <GhostButton
-                  noIcon
-                  onClick={() => onFinish('/dashboard/tokens')}
-                >
-                  Token dashboard
-                </GhostButton>
-                <PrimaryButton
-                  emphasized
-                  onClick={() => onFinish('/leaderboard?view=tokens&welcome=1')}
-                >
-                  See the Burn Board
-                </PrimaryButton>
-              </>
-            ) : (
-              <>
-                <GhostButton
-                  noIcon
-                  onClick={() => onFinish('/leaderboard?view=tokens')}
-                >
-                  Peek at the Burn Board
-                </GhostButton>
-                <PrimaryButton
-                  emphasized
-                  onClick={() => onFinish('/dashboard/tokens')}
-                >
-                  Open your token dashboard
-                </PrimaryButton>
-              </>
-            )
-          ) : (
-            <GhostButton noIcon onClick={() => onFinish('/dashboard/tokens')}>
+        ) : (
+          <p className="mt-5">
+            <button
+              type="button"
+              onClick={() => onFinish('/dashboard/tokens')}
+              className="ui-link text-[13px] font-medium leading-5"
+            >
               Do this later
-            </GhostButton>
-          )}
-        </StageActions>
-      </div>
-    </StageShell>
-  )
-}
-
-/**
- * OS chips above the install command. Detection picks the opening chip,
- * so most people never touch this — it exists so a Linux or Windows
- * visitor sees a command that works instead of a macOS dead end.
- */
-function PlatformPicker({
-  selected,
-  onSelect
-}: {
-  selected: AgentPlatformId
-  onSelect: (id: AgentPlatformId) => void
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Your operating system"
-      className="flex flex-wrap items-center gap-1.5"
-    >
-      {AGENT_PLATFORMS.map((platform) => {
-        const active = platform.id === selected
-        return (
-          <button
-            key={platform.id}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onSelect(platform.id)}
-            className={`press-scale inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono text-[9px] tracking-[0.25em] transition-colors duration-300 ${
-              active
-                ? 'border-ember/40 bg-ember/[0.07] text-ember'
-                : 'border-zinc-800 text-zinc-500 hover:border-zinc-600 hover:text-zinc-100'
-            }`}
-          >
-            {platform.label.toUpperCase()}
-            {platform.beta && (
-              <span
-                className={`rounded-full px-1.5 py-[3px] text-[8px] leading-none tracking-[0.2em] transition-colors duration-300 ${
-                  active ? 'bg-ember/15 text-ember' : 'bg-zinc-900 text-zinc-600'
-                }`}
-              >
-                BETA
-              </span>
-            )}
-          </button>
-        )
-      })}
+            </button>
+          </p>
+        )}
+      </StageShell>
     </div>
   )
 }
 
-function CommandBlock({
-  id,
-  command,
-  copiedCommand,
-  onCopy
-}: {
-  id: string
-  command: string
-  copiedCommand: string | null
-  onCopy: (id: string, text: string) => Promise<void>
-}) {
-  const copied = copiedCommand === id
+const BEAT_COPY: Record<AgentBeat, { title: string; subtitle: string }> = {
+  install: {
+    title: 'Install the Cribble CLI.',
+    subtitle: 'It reads your coding agents’ local usage stats. Not your code, and not your prompts.'
+  },
+  key: {
+    title: 'Create a key for this computer.',
+    subtitle: 'Give it a name you’ll recognize, so you can revoke it later.'
+  },
+  connect: {
+    title: 'Connect the CLI to your account.',
+    subtitle: 'It asks for your key once and remembers it.'
+  },
+  sync: {
+    title: 'Send your first token count.',
+    subtitle: 'One command uploads your daily totals.'
+  },
+  synced: {
+    title: 'Your tokens are in.',
+    subtitle: 'The last 30 days on this account.'
+  }
+}
+
+function BeatBody({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-black/60 px-3.5 py-2.5">
-      <span className="select-all font-data text-[12.5px] text-zinc-200">
-        <span className="text-zinc-600">$ </span>
-        {command}
-      </span>
-      <button
-        type="button"
-        onClick={() => void onCopy(id, command)}
-        className="press-scale inline-flex shrink-0 items-center gap-1.5 font-mono text-[9px] tracking-[0.25em] text-zinc-500 transition-colors hover:text-zinc-200"
-      >
-        <IconCopy size={12} />
-        {copied ? 'COPIED' : 'COPY'}
-      </button>
+    <div className="flex flex-col justify-center gap-5 p-5 sm:min-h-[248px] sm:p-6">{children}</div>
+  )
+}
+
+function Foot({ status, children }: { status: ReactNode; children: ReactNode }) {
+  return (
+    <div className="border-t border-ui-line">
+      <BeatFoot status={status}>{children}</BeatFoot>
+    </div>
+  )
+}
+
+/** Text meant for a terminal, with the button that puts it on the clipboard. */
+function CopyField({ label, text }: { label: string; text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  const copy = async () => {
+    window.clearTimeout(timer.current)
+    try {
+      await navigator.clipboard.writeText(text)
+      setState('copied')
+      timer.current = window.setTimeout(() => setState('idle'), COPIED_MS)
+    } catch {
+      setState('failed')
+    }
+  }
+
+  return (
+    <div>
+      <p className="ui-heading">{label}</p>
+      <div className="ui-field mt-2 flex items-center gap-2 pl-3.5">
+        <code className="min-w-0 flex-1 select-all break-all py-2 font-data text-[14px] leading-6">
+          {text}
+        </code>
+        <IconButton label={`Copy ${label.toLowerCase()}`} onClick={() => void copy()}>
+          {state === 'copied' ? (
+            <IconCheck size={18} className="ui-pop text-ui-ok" />
+          ) : (
+            <IconCopy size={18} />
+          )}
+        </IconButton>
+      </div>
+      <p role="status" className={state === 'failed' ? 'ui-small mt-2' : 'sr-only'}>
+        {state === 'copied' && 'Copied'}
+        {state === 'failed' && 'Copying is blocked here. Select the text instead.'}
+      </p>
     </div>
   )
 }

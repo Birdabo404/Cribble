@@ -7,6 +7,7 @@
 // skipped. sessionStorage scopes the snapshot to the tab and the sitting;
 // closing the tab forgets everything by itself.
 import type { Stage } from '@/components/welcome/shared'
+import { SETUP_PARAM, TOKEN_SETUP } from '@/components/welcome/welcomeRoute'
 import type { CountMode } from '@/lib/countMode'
 import { parseCountMode } from '@/lib/countMode'
 
@@ -28,8 +29,8 @@ export const EMPTY_AGENT_PROGRESS: AgentProgressSnapshot = {
 /** The extension stage's memory across its own reload. storeOpenedAt is
  *  when the store card was clicked (null if never) — the auto-reconnect
  *  only fires after a store visit. autoReconnects counts reloads the
- *  stage triggered itself, capped at one so a broken install can't spin
- *  the tab. pinAcknowledged is the one user-claimed step: pinning is
+ *  stage triggered itself, capped (MAX_AUTO_RECONNECTS) so a broken
+ *  install can't spin the tab. pinAcknowledged is the one user-claimed step: pinning is
  *  invisible to the handshake, so it has to be remembered here. */
 export interface ExtensionProgressSnapshot {
   storeOpenedAt: number | null
@@ -60,6 +61,7 @@ export interface WelcomeProgress {
 }
 
 const STORAGE_KEY = 'cribble.welcome.progress'
+const SETUP_KEY = 'cribble.welcome.setup'
 
 /** Ceiling for resuming an onboarded user into a setup stage. The tab
  *  scope already limits the snapshot's life; this adds a wall-clock cap
@@ -162,9 +164,23 @@ export function loadWelcomeProgress(): WelcomeProgress | null {
   }
 }
 
+/** Whether this sitting began from the phone's ?setup=tokens link. Kept in
+ *  the session because the computer it was sent to usually has to sign in
+ *  first, and the trip through the provider drops the query. */
+export function readTokenSetupRequest(params: URLSearchParams): boolean {
+  const inUrl = params.get(SETUP_PARAM) === TOKEN_SETUP
+  try {
+    if (inUrl) window.sessionStorage.setItem(SETUP_KEY, TOKEN_SETUP)
+    return inUrl || window.sessionStorage.getItem(SETUP_KEY) === TOKEN_SETUP
+  } catch {
+    return inUrl
+  }
+}
+
 export function clearWelcomeProgress(): void {
   try {
     window.sessionStorage.removeItem(STORAGE_KEY)
+    window.sessionStorage.removeItem(SETUP_KEY)
   } catch {
     // Nothing to clear if storage is unavailable.
   }
