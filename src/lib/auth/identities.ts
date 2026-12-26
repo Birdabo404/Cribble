@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { VerifiedEmail } from '@/lib/auth/eduDomains'
 import { logger } from '@/lib/logger'
 
 // Which Cribble account a provider login belongs to.
@@ -111,15 +112,6 @@ export async function findAccount(
     return { status: 'conflict' }
   }
   return { status: 'found', user }
-}
-
-/** What a provider vouches for about an email. All empty when unverified. */
-export interface VerifiedEmail {
-  email: string | null
-  email_verified: boolean
-  email_domain: string | null
-  hosted_domain: string | null
-  is_edu: boolean
 }
 
 /**
