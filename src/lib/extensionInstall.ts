@@ -1,4 +1,5 @@
 import type { CountMode } from '@/lib/countMode'
+import { isMobileUserAgent } from '@/lib/mobileUserAgent'
 import type { ActiveDevice, MeUser } from '@/types/dashboard'
 
 // Chrome Web Store listing URL. Null until the listing is live — every
@@ -65,7 +66,7 @@ export type ExtensionBrowserFamily = 'chrome' | 'firefox'
 // them is what used to demote Brave. Pure so tests can pin the
 // classification without stubbing navigator or the build env.
 export function extensionBrowserFamily(ua: string): ExtensionBrowserFamily | null {
-  if (/Mobi|Android/i.test(ua)) return null
+  if (isMobileUserAgent(ua)) return null
   if (/Chrome\//.test(ua)) return 'chrome'
   if (/Firefox\//.test(ua)) return 'firefox'
   return null
@@ -234,6 +235,8 @@ export interface MobileExtensionNoticeInput {
   enabled: boolean
   signedIn: boolean
   capableBrowser: boolean
+  /** Tokens-only accounts never needed the extension, so they skip it. */
+  countMode: CountMode | null
   /** Coarse-pointer device, computed in an effect (matchMedia is
    *  browser-only and 'use client' components still server-render). */
   mobileViewport: boolean
@@ -246,8 +249,8 @@ export interface MobileExtensionNoticeInput {
 // browsers straight through, this just tells them why nothing is tracking.
 // Capable browsers never see it (they get the real install gate),
 // non-capable desktops (Safari, or a Firefox before its listing ships)
-// skip it too (the copy is written for phones), and it never shows signed
-// out — the dismiss flag is keyed by user id, so without a user there'd
+// skip it too (the copy is written for phones), tokens-only accounts have
+// no use for the extension it describes, and it never shows signed out — the dismiss flag is keyed by user id, so without a user there'd
 // be no way to make GOT IT stick.
 export function shouldShowMobileExtensionNotice(
   input: MobileExtensionNoticeInput
@@ -256,6 +259,7 @@ export function shouldShowMobileExtensionNotice(
     input.enabled &&
     input.signedIn &&
     !input.capableBrowser &&
+    input.countMode !== 'tokens' &&
     input.mobileViewport &&
     !input.dismissed
   )

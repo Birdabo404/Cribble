@@ -8,7 +8,7 @@ One quiet extension. Dozens of AI tools. One global board.
 
 [**Enter Cribble ↗**](https://cribble.dev) &nbsp;·&nbsp; [Privacy](https://cribble.dev/privacy) &nbsp;·&nbsp; [@cribble_ai](https://x.com/cribble_ai)
 
-<sub>PRIVATE BETA · INVITE ONLY</sub>
+<sub>OPEN BETA</sub>
 
 </div>
 
@@ -40,7 +40,7 @@ This repository is public so anyone can look behind cribble.dev and judge the pr
 
 ## Flight status.
 
-Private beta. Invite only. Actively shipping.
+Open beta. Sign up with GitHub or X; an invite key is optional. Actively shipping.
 
 `Next.js` · `TypeScript` · `Supabase` · `Chrome`
 

@@ -3,6 +3,7 @@ import crypto from 'crypto'
 import { resolveAppUrl, resolveGithubRedirectUri } from '@/lib/appUrl'
 import { normalizeInviteCode } from '@/lib/inviteCodes'
 import { checkRateLimit, rateLimitConfigs } from '@/lib/rateLimit'
+import { stashSignupIntent } from '@/lib/signupIntent'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +52,7 @@ export async function GET(request: NextRequest) {
     } else {
       response.cookies.delete('cribble_invite')
     }
+    stashSignupIntent(request, response)
     return response
   } catch (error) {
     console.error('GitHub OAuth init error:', error)

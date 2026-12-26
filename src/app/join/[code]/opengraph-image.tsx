@@ -673,7 +673,7 @@ export default async function OpengraphImage({
               ...monoFamily
             }}
           >
-            CRIBBLE · PRIVATE BETA
+            CRIBBLE · OPEN BETA
           </div>
         </div>
 

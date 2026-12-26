@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { COUNTRY_POINTS, countryPoint } from './countryCentroids'
 import {
   jitterPosition,
   joinPinCandidates,
+  loadPlayerCount,
   MAX_PINS,
   MAX_PINS_PER_COUNTRY,
   seasonLabel,
@@ -258,5 +259,23 @@ describe('seasonLabel', () => {
 
   it('falls back to the ordinal for a blank name', () => {
     expect(seasonLabel({ number: 12, name: '   ' })).toBe('SEASON 12')
+  })
+})
+
+describe('loadPlayerCount', () => {
+  const client = (result: unknown) => ({ rpc: vi.fn().mockResolvedValue(result) })
+
+  it('reads the database count of tracked players', async () => {
+    const db = client({ data: 195, error: null })
+    await expect(loadPlayerCount(db as never)).resolves.toBe(195)
+    expect(db.rpc).toHaveBeenCalledWith('leaderboard_player_count')
+  })
+
+  it('reports null, not zero, when the count cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(
+      loadPlayerCount(client({ data: null, error: { message: 'PGRST202' } }) as never)
+    ).resolves.toBeNull()
+    warn.mockRestore()
   })
 })

@@ -18,8 +18,8 @@
 //  0.25  tower rows autoAlpha 0→1, y 8→0 (0.5s, stagger 50ms) — transform/
 //        opacity only, clip-path reveals are retired in this repo (Firefox)
 //  0.40  serif line as SplitText masked lines yPercent 100→0 (0.7s); the
-//        rotator block (.worldwide-anchor) fades/lifts in whole — never
-//        split a node GSAP/React re-renders
+//        accent line (.worldwide-anchor) fades/lifts in whole, underline
+//        included
 //  0.60  CTA block autoAlpha 0→1, y 10→0 (0.5s); brackets x ∓6→0 (0.4s)
 //  0.70  the dashed `you` row (0.4s); globe compartment and footer strip
 //        (0.5s, footer cells stagger 30ms)

@@ -432,6 +432,7 @@ describe('shouldShowMobileExtensionNotice', () => {
     enabled: true,
     signedIn: true,
     capableBrowser: false,
+    countMode: null,
     mobileViewport: true,
     dismissed: false
   }
@@ -465,6 +466,16 @@ describe('shouldShowMobileExtensionNotice', () => {
       name: 'non-capable desktop (e.g. Safari, fine pointer) skips it',
       input: { mobileViewport: false },
       expected: false
+    },
+    {
+      name: 'tokens-only accounts skip it — they never needed the extension',
+      input: { countMode: 'tokens' },
+      expected: false
+    },
+    {
+      name: 'accounts counting both signals still see it',
+      input: { countMode: 'both' },
+      expected: true
     },
     {
       name: 'once dismissed it stays gone',

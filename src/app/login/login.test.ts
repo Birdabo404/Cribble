@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest'
+import { formatKey, keyPayload } from './inviteKey'
+import { loginErrorMessage } from './loginErrors'
+
+describe('invite key cells', () => {
+  it('fills from a full key, however it was pasted', () => {
+    expect(keyPayload(' crib-ab2c-de3f ')).toBe('AB2CDE3F')
+    expect(keyPayload('CRIBAB2CDE3F')).toBe('AB2CDE3F')
+    expect(keyPayload('AB2C-DE3F')).toBe('AB2CDE3F')
+  })
+
+  it('keeps a payload that merely starts with the prefix letters', () => {
+    expect(keyPayload('CRIBAB2C')).toBe('CRIBAB2C')
+  })
+
+  it('only yields a key once all eight characters are there', () => {
+    expect(formatKey('AB2CDE3')).toBeNull()
+    expect(formatKey('AB2CDE3F')).toBe('CRIB-AB2C-DE3F')
+  })
+})
+
+describe('loginErrorMessage', () => {
+  it('falls back to a provider message for OAuth errors without their own copy', () => {
+    expect(loginErrorMessage('github_user_lookup_failed')).toMatch(/^GitHub sign-in failed/)
+    expect(loginErrorMessage('twitter_token_failed')).toMatch(/^X sign-in failed/)
+  })
+
+  it('ignores unknown keys instead of echoing them', () => {
+    expect(loginErrorMessage('<script>')).toBeNull()
+    expect(loginErrorMessage('toString')).toBeNull()
+    expect(loginErrorMessage(null)).toBeNull()
+  })
+})

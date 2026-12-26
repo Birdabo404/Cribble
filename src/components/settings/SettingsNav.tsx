@@ -148,7 +148,7 @@ export function SettingsSidebar({ section, onSelect }: SettingsNavProps) {
           {signingOut ? 'Signing out…' : 'Sign out'}
         </button>
         <p className="mt-3 px-2.5 text-[11px] leading-4 text-[color:var(--st-text-faint)]">
-          v0.1.1 · Private beta
+          v0.1.1 · Open beta
         </p>
       </div>
     </aside>

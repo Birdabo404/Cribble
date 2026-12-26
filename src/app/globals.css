@@ -435,43 +435,6 @@ body {
     min-height: 100svh;
   }
   
-  /* International font classes */
-  .font-english {
-    font-family: var(--font-serif-display), Georgia, serif;
-    font-style: italic;
-    font-weight: 400;
-    letter-spacing: 0.005em;
-  }
-
-  .font-arabic {
-    font-family: var(--font-arabic), system-ui, sans-serif;
-  }
-  
-  .font-japanese {
-    font-family: var(--font-japanese), system-ui, sans-serif;
-  }
-  
-  .font-korean {
-    font-family: var(--font-korean), system-ui, sans-serif;
-  }
-  
-  .font-chinese {
-    font-family: var(--font-chinese), system-ui, sans-serif;
-  }
-  
-  .font-german,
-  .font-swedish,
-  .font-russian,
-  .font-italian,
-  .font-french,
-  .font-spanish,
-  .font-dutch,
-  .font-greek,
-  .font-hebrew,
-  .font-hindi {
-    font-family: var(--font-international), system-ui, sans-serif;
-  }
-  
   /* RTL support */
   .direction-rtl {
     direction: rtl;
@@ -992,17 +955,15 @@ html.light .ambient-glow-field {
   outline-offset: 2px;
 }
 
-/* Anchor the rotating WorldwideText to the left edge so each language
-   swap reads as a clean width change rather than a jiggling reflow. */
+/* The hero's second serif line, hugging its text so the rule below fits it. */
 .worldwide-anchor {
   position: relative;
   display: inline-block;
   padding-bottom: 12px;
   line-height: 1.12;
 }
-/* Signal hairline under the word — it tracks the width the rotator writes
-   on the wrap above it. A solid 1px rule, like every other line in the
-   manifest; no gradient, no glow. */
+/* Signal hairline under the word. A solid 1px rule, like every other line in
+   the manifest; no gradient, no glow. */
 .worldwide-anchor::after {
   content: '';
   position: absolute;
@@ -1012,6 +973,18 @@ html.light .ambient-glow-field {
   height: 1px;
   background: var(--lx-signal, rgb(var(--accent-rgb)));
   pointer-events: none;
+}
+/* Editorial serif italic, in deliberate contrast with the mono "cribble."
+   wordmark. */
+.worldwide-text {
+  font-family: var(--font-serif-display), Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  color: var(--accent);
+  text-shadow: 0 0 14px rgb(var(--accent-rgb) / 0.18);
 }
 
 /* Score tick (hero/useTowerLiveness.ts for the tower's [data-hero-score];
@@ -4658,10 +4631,9 @@ html.light .billboard-progress-fill-hype {
    down, landing at ~1.1s with the gold bloom — all inside the first
    ~1.4s of the 10s hype hold, so the cadence contract never moves. */
 
-/* Word-level kinetic build, modeled on WorldwideText's kin-in but per
-   word — per-character reads as fussy at 14px. `both` keeps the word
-   hidden through its --kin-d stagger (~40ms per word, set inline) and
-   pins the landed pose after. */
+/* Word-level kinetic build: per word, since per-character reads as fussy
+   at 14px. `both` keeps the word hidden through its --kin-d stagger (~40ms
+   per word, set inline) and pins the landed pose after. */
 @keyframes billboard-kin-word {
   0% {
     opacity: 0;

@@ -43,6 +43,7 @@ import {
 } from '@/components/welcome/icons'
 import {
   CardIcon,
+  GhostButton,
   MarkDoneButton,
   PhaseCard,
   PrimaryButton,
@@ -164,6 +165,11 @@ export interface ExtensionStageProps {
    *  page so the wall and the gate can never disagree. */
   canEnter: boolean
   onDone: () => void
+  /** The 'both' lane: tokens are already part of this account. */
+  tokensAlreadyOn: boolean
+  /** On to the agent stage from a browser that can't install the
+   *  extension, switching a browser-only account to tokens on the way. */
+  onTrackTokens: () => void
   /** Persists progress with fastResume + autoReconnects bumped, then
    *  reloads. Session resume lands right back here with no intro. */
   onReconnect: () => void
@@ -191,6 +197,8 @@ export function ExtensionStage({
   onProgress,
   canEnter,
   onDone,
+  tokensAlreadyOn,
+  onTrackTokens,
   onReconnect,
   devPhaseOverride = null,
   onDevPhaseOverride
@@ -712,6 +720,8 @@ export function ExtensionStage({
 
   const ctaLabel = finalStep ? 'Enter dashboard' : 'Continue'
 
+  // No way past the stage without a signal to count: "enter anyway" is how
+  // phone signups became zero-score accounts.
   // A detected extension on a "non-capable" browser (sideloaded, or a
   // listing that went live after this build) still gets the sequence.
   const showSequence = capableBrowser || detected
@@ -747,18 +757,23 @@ export function ExtensionStage({
             <button
               type="button"
               onClick={() => void copyLink()}
-              className="press-scale mt-4 inline-flex items-center gap-2 rounded-full border border-zinc-800 px-4 py-2 font-mono text-[9px] tracking-[0.25em] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
+              className="press-scale mt-5 inline-flex min-h-[44px] items-center gap-2.5 rounded-full border border-zinc-700 px-5 text-[13px] font-semibold text-zinc-100 transition-colors hover:border-zinc-500"
             >
-              <IconCopy size={11} />
-              {copied ? 'COPIED' : 'COPY LINK'}
+              {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
+              <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
             </button>
           </div>
 
-          <StageActions>
-            <PrimaryButton onClick={onDone} disabled={!canEnter}>
-              {finalStep ? 'Enter dashboard anyway' : 'Continue anyway'}
-            </PrimaryButton>
-          </StageActions>
+          <div className="card-enter mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <p className="max-w-sm text-[13px] leading-relaxed text-zinc-400">
+              {tokensAlreadyOn
+                ? 'Your token count does not need the extension. You can set that half up now.'
+                : 'Use Claude Code, Codex or Cursor? Token counts do not need the extension.'}
+            </p>
+            <GhostButton noIcon onClick={onTrackTokens}>
+              {tokensAlreadyOn ? 'Set up token tracking' : 'Track AI tokens instead'}
+            </GhostButton>
+          </div>
         </div>
       </StageShell>
     )

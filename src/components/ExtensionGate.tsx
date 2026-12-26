@@ -91,6 +91,10 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
   const [mobileNoticeUserId, setMobileNoticeUserId] = useState<number | null>(
     null
   )
+  // The account's count_mode once the status fetch settles; undefined until
+  // then (and for good when signed out), which holds the phone notice back.
+  const [countMode, setCountMode] =
+    useState<ExtensionGateInput['countMode']>()
 
   // Raise the cover before the browser paints the hydrated frame, but only
   // for browsers that can actually hit the wall. SSR renders without it
@@ -145,6 +149,9 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
         extensionLinked?: unknown
         metadata?: unknown
       }
+      if (cancelled) return
+      const accountCountMode = readCountMode(data.metadata)
+      setCountMode(accountCountMode)
 
       const capableBrowser = isExtensionCapableBrowser()
       const detected = capableBrowser
@@ -156,7 +163,7 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
         enabled: GATE_ENABLED,
         signedIn: true,
         accountType: readAccountType(data.metadata),
-        countMode: readCountMode(data.metadata),
+        countMode: accountCountMode,
         capableBrowser,
         detected,
         linked: data.extensionLinked === true
@@ -196,8 +203,9 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
   // one decides whether to redirect, this one is purely informational and
   // needs a user id (dismissal is per-user), which comes from the shared
   // /me cache — deduped with the nav shell's fetch, so no extra request.
+  // It waits for count_mode: tokens-only accounts never see it.
   useEffect(() => {
-    if (!GATE_ENABLED) return
+    if (!GATE_ENABLED || countMode === undefined) return
 
     let cancelled = false
 
@@ -231,6 +239,7 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
         enabled: GATE_ENABLED,
         signedIn: true,
         capableBrowser,
+        countMode,
         mobileViewport,
         dismissed
       })
@@ -242,7 +251,7 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [countMode])
 
   const dismissMobileNotice = () => {
     if (mobileNoticeUserId !== null) {

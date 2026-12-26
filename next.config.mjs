@@ -43,12 +43,17 @@ const nextConfig = {
   },
   // The sponsorship product (Billboard, later Sponsorship) was retired;
   // old emails and bookmarks land on the home / admin home instead of a 404.
+  // The signup paths people guess all lead to the one door, /login; query
+  // params such as ?invite= carry over.
   async redirects() {
     return [
       { source: '/billboard', destination: '/', permanent: false },
       { source: '/sponsorship', destination: '/', permanent: false },
       { source: '/admin/billboard', destination: '/admin', permanent: false },
       { source: '/admin/sponsorship', destination: '/admin', permanent: false },
+      { source: '/signup', destination: '/login', permanent: false },
+      { source: '/register', destination: '/login', permanent: false },
+      { source: '/auth/login', destination: '/login', permanent: false },
     ]
   },
   // Crawlers (X especially) often refuse image URLs with no extension.

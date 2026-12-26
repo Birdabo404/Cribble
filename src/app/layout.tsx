@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { IBM_Plex_Mono, Instrument_Serif, Inter, Noto_Sans_Arabic, Noto_Sans_JP, Noto_Sans_KR, Noto_Sans_SC, Press_Start_2P, Roboto, Space_Grotesk, Zen_Kaku_Gothic_New } from 'next/font/google'
+import { IBM_Plex_Mono, Instrument_Serif, Inter, Noto_Sans_JP, Press_Start_2P, Space_Grotesk, Zen_Kaku_Gothic_New } from 'next/font/google'
 import Script from 'next/script'
 import { Analytics } from '@vercel/analytics/react'
 import { VisitorPulse } from '@/components/analytics/VisitorPulse'
@@ -17,7 +17,7 @@ const shareOrigin = resolveShareOrigin()
 
 const inter = Inter({ subsets: ['latin'] })
 
-// Editorial display serif — hero tagline + the rotating "worldwide" word.
+// Editorial display serif — hero tagline and its "worldwide" line.
 // Single weight; the italic is the whole point.
 const instrumentSerif = Instrument_Serif({
   weight: '400',
@@ -30,15 +30,8 @@ const instrumentSerif = Instrument_Serif({
   preload: false,
 })
 
-// International fonts — only the landing hero's rotating "worldwide"
-// word (WorldwideText) uses these; loaded on demand, never preloaded.
-const notoArabic = Noto_Sans_Arabic({ 
-  subsets: ['arabic'],
-  variable: '--font-arabic',
-  display: 'swap',
-  preload: false,
-})
-
+// Fallback behind the shop's Japanese face below; loaded on demand,
+// never preloaded.
 const notoJapanese = Noto_Sans_JP({ 
   subsets: ['latin'],
   variable: '--font-japanese',
@@ -46,24 +39,9 @@ const notoJapanese = Noto_Sans_JP({
   preload: false,
 })
 
-const notoKorean = Noto_Sans_KR({ 
-  subsets: ['latin'],
-  variable: '--font-korean',
-  display: 'swap',
-  preload: false,
-})
-
-const notoChinese = Noto_Sans_SC({ 
-  subsets: ['latin'],
-  variable: '--font-chinese',
-  display: 'swap',
-  preload: false,
-})
-
 // Shop-floor Japanese face — the katakana kickers and ticker interleaves
-// on /shop (ショップ, 特集, 神話級 …). Same deal as the Notos: the latin
-// subset is what next/font hosts, and the Japanese glyphs still arrive via
-// unicode-range on use (how WorldwideText already renders 世界的に).
+// on /shop (ショップ, 特集, 神話級 …). The latin subset is what next/font
+// hosts, and the Japanese glyphs still arrive via unicode-range on use.
 // Never preloaded; only the storefront asks for it.
 const zenKaku = Zen_Kaku_Gothic_New({
   weight: ['400', '500'],
@@ -97,18 +75,6 @@ const plexMono = IBM_Plex_Mono({
   subsets: ['latin'],
   variable: '--font-data',
   display: 'swap',
-})
-
-// Same deal as the Notos: WorldwideText's Latin/Cyrillic/Greek variants
-// are its only consumer. Regular only — the rotator never asks for
-// 500/700, and those extra files are what flake `next/font` fetches
-// against fonts.gstatic.com on Vercel (BUILD_UTILS_SPAWN_1).
-const roboto = Roboto({
-  weight: '400',
-  subsets: ['latin', 'cyrillic', 'greek', 'latin-ext'],
-  variable: '--font-international',
-  display: 'swap',
-  preload: false,
 })
 
 // Mobile browser chrome: tint the URL bar / status area to match the
@@ -175,7 +141,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.className} ${instrumentSerif.variable} ${notoArabic.variable} ${notoJapanese.variable} ${notoKorean.variable} ${notoChinese.variable} ${zenKaku.variable} ${roboto.variable} ${pressStart.variable} ${spaceGrotesk.variable} ${plexMono.variable}`}>
+      <body className={`${inter.className} ${instrumentSerif.variable} ${notoJapanese.variable} ${zenKaku.variable} ${pressStart.variable} ${spaceGrotesk.variable} ${plexMono.variable}`}>
         {/* Seeds nav position/expansion attributes on <html> before first
             paint so the app shell inset renders correctly with no flash. */}
         <script dangerouslySetInnerHTML={{ __html: NAV_BOOT_SCRIPT }} />

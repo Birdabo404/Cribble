@@ -156,8 +156,8 @@ export function createHeroPin(
     // Masked line exits for the static text only: the numeral wrapper
     // (.lx-hero-title — its text is written once by the entrance count-up,
     // settled above) and the static serif line (.lx-hero-tagline).
-    // WorldwideText re-renders its own DOM, so it exits as a whole block
-    // (.lx-hero-exit) instead of being split.
+    // The accent "worldwide" line exits as a whole block (.lx-hero-exit)
+    // instead, so its underline leaves with it.
     const splitLines = (selector: string): Element[] => {
       const el = hero.querySelector<HTMLElement>(selector)
       if (!el) return []
