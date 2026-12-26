@@ -68,7 +68,7 @@ export function LoginPanel({
           join the <Emph>grind</Emph>.
         </>
       }
-      lede="Sign in with GitHub or X. New here? The same button creates your account."
+      lede="Sign in with GitHub or X. If you're new, that creates your account."
     >
       <div className="p-5 sm:p-6">
         {error && <Notice tone="error">{error}</Notice>}

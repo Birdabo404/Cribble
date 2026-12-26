@@ -134,7 +134,7 @@ export default async function LoginPage({
             CRIBBLE<span className="text-accent">.</span>
           </span>
         </Link>
-        <ThemeToggle />
+        <ThemeToggle className="min-h-[44px] sm:min-h-0" />
       </header>
 
       <LoginPanel

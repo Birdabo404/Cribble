@@ -27,6 +27,8 @@ type Status =
    *  the OAuth callback settles it. */
   | { kind: 'unverified' }
 
+const CHECK_DELAY_MS = 350
+
 async function checkKey(code: string): Promise<'granted' | 'rejected' | 'unverified'> {
   try {
     const res = await fetch('/api/auth/invite/validate', {
@@ -63,36 +65,38 @@ export function InviteKeyField({
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const [shaking, setShaking] = useState(false)
   const cellRefs = useRef<Array<HTMLInputElement | null>>([])
-  const lastCheckedRef = useRef<string | null>(null)
   // Until the visitor touches the field, a leftover cookie is checked quietly.
   const quietRef = useRef(prefill?.source === 'cookie')
 
   const payload = chars.join('')
-  const checking = status.kind === 'checking'
   const rejected = status.kind === 'rejected'
 
+  // Waits for a pause: retyping over a full field passes through seven
+  // half-old keys, and each would burn a rate-limited check.
   useEffect(() => {
     const code = formatKey(payload)
-    if (!code || lastCheckedRef.current === code) return
-    lastCheckedRef.current = code
-    setStatus({ kind: 'checking' })
-    void checkKey(code).then((verdict) => {
+    if (!code) return
+    let stale = false
+    const timer = window.setTimeout(async () => {
+      setStatus({ kind: 'checking' })
+      const verdict = await checkKey(code)
+      if (stale) return
       const quiet = quietRef.current
       quietRef.current = false
-      if (verdict === 'rejected') {
-        onInvite(null)
-        if (quiet) {
-          setChars(Array(KEY_LENGTH).fill(''))
-          setStatus({ kind: 'idle' })
-          return
-        }
-        setShaking(true)
-      } else {
-        onInvite(code)
-        if (verdict === 'granted') setOpen(true)
+      if (verdict === 'rejected') onInvite(null)
+      if (verdict === 'rejected' && quiet) {
+        setChars(Array(KEY_LENGTH).fill(''))
+        setStatus({ kind: 'idle' })
+        return
       }
+      setShaking(verdict === 'rejected')
+      if (verdict === 'granted') setOpen(true)
       setStatus({ kind: verdict })
-    })
+    }, CHECK_DELAY_MS)
+    return () => {
+      stale = true
+      window.clearTimeout(timer)
+    }
   }, [payload, onInvite])
 
   const focusCell = (index: number) => {
@@ -117,8 +121,7 @@ export function InviteKeyField({
     for (let i = 0; i < text.length && start + i < KEY_LENGTH; i++) next[start + i] = text[i]
     setChars(next)
     setStatus({ kind: 'idle' })
-    lastCheckedRef.current = null
-    onInvite(null)
+    onInvite(formatKey(next.join('')))
   }
 
   const fill = (index: number, raw: string) => {
@@ -142,7 +145,7 @@ export function InviteKeyField({
       event.preventDefault()
       focusCell(to)
     }
-    if (event.key === 'Backspace' && !chars[index] && index > 0 && !checking) {
+    if (event.key === 'Backspace' && !chars[index] && index > 0) {
       edit(index - 1, '')
       move(index - 1)
     } else if (event.key === 'ArrowLeft') move(index - 1)
@@ -153,7 +156,7 @@ export function InviteKeyField({
 
   const handlePaste = (index: number, event: ClipboardEvent<HTMLInputElement>) => {
     event.preventDefault()
-    if (!checking) fill(index, event.clipboardData.getData('text'))
+    fill(index, event.clipboardData.getData('text'))
   }
 
   return (
@@ -196,7 +199,6 @@ export function InviteKeyField({
                     onKeyDown={(e) => handleKeyDown(i, e)}
                     onPaste={(e) => handlePaste(i, e)}
                     onFocus={(e) => e.target.select()}
-                    readOnly={checking}
                     maxLength={KEY_LENGTH}
                     inputMode="text"
                     autoCapitalize="characters"

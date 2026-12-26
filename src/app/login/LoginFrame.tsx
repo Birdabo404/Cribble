@@ -28,7 +28,7 @@ export function LoginFrame({
         {title}
       </h1>
       <p
-        className="lg-rise mt-4 max-w-sm text-sm leading-relaxed text-zinc-400"
+        className="lg-rise mt-6 max-w-sm text-sm leading-relaxed text-zinc-400"
         style={{ ['--d' as string]: '80ms' }}
       >
         {lede}
