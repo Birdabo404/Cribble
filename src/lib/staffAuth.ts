@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { isAllowlistedAdmin } from '@/lib/adminAuth'
+import { isGoogleAccount } from '@/lib/auth/identities'
 import { checkDistributedRateLimit, rateLimitConfigs } from '@/lib/rateLimit'
 import { getSessionUserId } from '@/lib/sessionAuth'
 import { createServiceClient } from '@/lib/supabaseServer'
@@ -100,6 +101,7 @@ export function roleAtLeast(role: StaffRole, min: StaffRole): boolean {
 export interface StaffRoleFields {
   staff_role?: string | null
   is_admin?: boolean | null
+  twitter_id?: string | null
   twitter_username?: string | null
 }
 
@@ -110,9 +112,13 @@ export interface StaffRoleFields {
  * contained), which means clearing staff_role would let them fall back to
  * owner — so the staff-management route refuses to touch these accounts
  * and points the operator at the environment config instead.
+ *
+ * The allowlist never applies to a Google account, whose owner could have
+ * typed any handle in it.
  */
 export function isBreakglassOwner(user: StaffRoleFields): boolean {
-  return user.is_admin === true || isAllowlistedAdmin(user.twitter_username)
+  if (user.is_admin === true) return true
+  return !isGoogleAccount(user.twitter_id) && isAllowlistedAdmin(user.twitter_username)
 }
 
 export function resolveStaffRole(user: StaffRoleFields): StaffRole | null {
@@ -150,7 +156,7 @@ export async function getStaffUser(
 
   const { data: user, error } = await supabase
     .from('users')
-    .select('id, twitter_username, staff_role, is_admin, status')
+    .select('id, twitter_id, twitter_username, staff_role, is_admin, status')
     .eq('id', session.userId)
     .single()
 

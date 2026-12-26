@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
   try {
     const { data, error } = await supabase
       .from('users')
-      .select('id, twitter_username, twitter_name, twitter_profile_image, staff_role, is_admin, status')
+      .select('id, twitter_id, twitter_username, twitter_name, twitter_profile_image, staff_role, is_admin, status')
       .or('staff_role.not.is.null,is_admin.eq.true')
       .order('id', { ascending: true })
 
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
   try {
     const { data: target, error } = await supabase
       .from('users')
-      .select('id, twitter_username, staff_role, is_admin, status')
+      .select('id, twitter_id, twitter_username, staff_role, is_admin, status')
       .eq('id', targetId)
       .maybeSingle()
 

@@ -52,7 +52,7 @@ export async function PATCH(
   try {
     const { data: target, error } = await supabase
       .from('users')
-      .select('id, twitter_username, staff_role, is_admin, admin_notes')
+      .select('id, twitter_id, twitter_username, staff_role, is_admin, admin_notes')
       .eq('id', targetId)
       .maybeSingle()
 

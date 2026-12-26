@@ -87,7 +87,7 @@ export async function POST(
     const { data: target, error } = await supabase
       .from('users')
       .select(
-        `id, twitter_username, staff_role, is_admin, subscription_tier,
+        `id, twitter_id, twitter_username, staff_role, is_admin, subscription_tier,
          team_review_status, team_approved_at`
       )
       .eq('id', targetId)

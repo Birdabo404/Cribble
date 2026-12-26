@@ -58,10 +58,18 @@ export function providerFromAvatar(avatar: string | null | undefined): IdentityP
   )
 }
 
+const GOOGLE_PREFIX = 'google:'
+
 /** users.twitter_id for an identity. GitHub and X ids stay raw, the way every
  *  existing row has them; Google's are namespaced so they can meet neither. */
 export function accountIdFor(provider: IdentityProvider, providerUserId: string): string {
-  return provider === 'google' ? `google:${providerUserId}` : providerUserId
+  return provider === 'google' ? `${GOOGLE_PREFIX}${providerUserId}` : providerUserId
+}
+
+/** Whether an account was made with Google. Its owner typed the handle
+ *  themselves, so unlike a GitHub login or X handle it proves nothing. */
+export function isGoogleAccount(twitterId: string | null | undefined): boolean {
+  return twitterId?.startsWith(GOOGLE_PREFIX) ?? false
 }
 
 export async function findAccount(

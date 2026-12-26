@@ -110,7 +110,7 @@ export async function POST(
   try {
     const { data: target, error } = await supabase
       .from('users')
-      .select('id, twitter_username, staff_role, is_admin, subscription_tier')
+      .select('id, twitter_id, twitter_username, staff_role, is_admin, subscription_tier')
       .eq('id', targetId)
       .maybeSingle()
 

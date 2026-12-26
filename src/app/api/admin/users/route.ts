@@ -18,6 +18,7 @@ const MAX_RESULTS = 20
 
 interface AdminSearchRow {
   id: number
+  twitter_id: string | null
   twitter_username: string | null
   twitter_name: string | null
   twitter_profile_image: string | null
@@ -30,7 +31,7 @@ interface AdminSearchRow {
 }
 
 const SEARCH_SELECT =
-  'id, twitter_username, twitter_name, twitter_profile_image, status, subscription_tier, staff_role, is_admin, created_at, last_login'
+  'id, twitter_id, twitter_username, twitter_name, twitter_profile_image, status, subscription_tier, staff_role, is_admin, created_at, last_login'
 
 export async function GET(request: NextRequest) {
   const rateLimitResult = checkRateLimit(request, rateLimitConfigs.api)
