@@ -74,7 +74,7 @@ export function IconButton({
 
 export type StatusKind = 'plain' | 'waiting' | 'live' | 'done' | 'problem'
 
-function StatusMark({ kind }: { kind: Exclude<StatusKind, 'plain'> }) {
+export function StatusMark({ kind }: { kind: Exclude<StatusKind, 'plain'> }) {
   switch (kind) {
     case 'waiting':
       return (

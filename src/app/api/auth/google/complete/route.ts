@@ -77,7 +77,8 @@ export async function POST(request: NextRequest) {
     const body = bodySchema.safeParse(await request.json().catch(() => null))
     if (!body.success) return refuse(400, TRY_AGAIN)
 
-    // Submitted twice, or finished in another tab: sign in to that account.
+    // Submitted twice, or the first answer never arrived: sign in to that
+    // account.
     const lookup = await findAccount(supabase, 'google', profile.sub)
     if (lookup.status === 'found') {
       return lookup.user.status === 'banned'

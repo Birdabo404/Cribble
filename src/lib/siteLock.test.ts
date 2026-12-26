@@ -21,3 +21,23 @@ describe('isAllowedDuringLock — unfurl cards', () => {
     expect(isAllowedDuringLock('/status/twitter-image')).toBe(false)
   })
 })
+
+describe('isAllowedDuringLock — signing in', () => {
+  it('opens every step from /login to /welcome', () => {
+    for (const path of [
+      '/login',
+      '/api/auth/google',
+      '/api/auth/google/callback',
+      '/signup/complete',
+      '/api/auth/google/handle',
+      '/api/auth/google/complete',
+      '/welcome'
+    ]) {
+      expect(isAllowedDuringLock(path)).toBe(true)
+    }
+  })
+
+  it('opens nothing else under /signup', () => {
+    expect(isAllowedDuringLock('/signup/other')).toBe(false)
+  })
+})
