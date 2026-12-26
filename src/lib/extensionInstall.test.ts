@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  browserNames,
   chromiumForkName,
   currentChromiumForkName,
   currentExtensionBrowserFamily,
@@ -301,6 +302,25 @@ describe('chromiumForkName', () => {
       expect(chromiumForkName(c.ua, c.brands ?? [])).toBe(c.fork)
     })
   }
+})
+
+describe('chromiumForkName in Arc', () => {
+  const CHROME_UA =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
+
+  it('knows Arc by the theme it sets, since its user agent is Chrome’s', () => {
+    expect(chromiumForkName(CHROME_UA, [], true)).toBe('Arc')
+    expect(chromiumForkName(CHROME_UA, [], false)).toBeNull()
+  })
+})
+
+describe('browserNames', () => {
+  it('names only browsers with a live listing', () => {
+    expect(browserNames({ chrome: true, firefox: false })).toBe('Chrome, Edge or Brave')
+    expect(browserNames({ chrome: true, firefox: true })).toBe('Chrome, Edge, Brave or Firefox')
+    expect(browserNames({ chrome: false, firefox: true })).toBe('Firefox')
+    expect(browserNames({ chrome: false, firefox: false })).toBe('')
+  })
 })
 
 // The navigator wrapper feeds the classifier both signals — the UA string

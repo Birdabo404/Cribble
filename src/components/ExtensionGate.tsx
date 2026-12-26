@@ -2,10 +2,12 @@
 
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { LiquidMark } from '@/components/brand/LiquidMark'
 import { MobileExtensionModal } from '@/components/extension/MobileExtensionModal'
 import { fetchMe } from '@/lib/client/fetchMe'
 import { parseCountMode } from '@/lib/countMode'
 import { requestExtensionIdentity } from '@/lib/extensionBridge'
+import { dismissMobileNotice, isMobileNoticeDismissed } from '@/lib/mobileExtensionNotice'
 import {
   evaluateExtensionGate,
   isExtensionCapableBrowser,
@@ -22,7 +24,7 @@ const GATE_ENABLED = isExtensionInstallEnabled()
 // beat, not a loading screen.
 const COVER_FADE_MS = 150
 // The handshake can hold the cover for up to IDENTITY_MS (3.5s, see
-// extensionBridge). Fast verdicts should pass as an unlabeled black beat,
+// extensionBridge). Fast verdicts should pass as an unmarked beat,
 // so the mark waits this long before appearing.
 const COVER_MARK_DELAY_MS = 600
 
@@ -32,9 +34,6 @@ const COVER_MARK_DELAY_MS = 600
 // warns, so fall back to useEffect there; neither runs during SSR.
 const useClientLayoutEffect =
   typeof window === 'undefined' ? useEffect : useLayoutEffect
-
-const noticeDismissKey = (userId: number) =>
-  `cribble:ext-mobile-notice-dismissed:${userId}`
 
 // users.metadata is free-form JSON, so trust nothing about its shape.
 // Only a literal 'team' unlocks the ungated lane; absent, null, or
@@ -78,16 +77,20 @@ type CoverPhase = 'off' | 'holding' | 'fading' | 'done'
  * 'install' keeps it up while the redirect lands so the dashboard is
  * never teased. Non-capable browsers never get the cover.
  *
- * Also owns the one-time MobileExtensionModal for phone users — the gate
- * never redirects non-capable browsers, so this is the only surface that
- * tells them tracking is desktop-only.
+ * A linked player with no score yet passes: /welcome's "Explore dashboard
+ * first" is a real exit, and gating on the first signal here would bounce
+ * them straight back.
+ *
+ * Also owns the one-time MobileExtensionModal for phone users who reach the
+ * app without going through the /welcome handoff, which says the same thing
+ * and marks it as read.
  */
 export function ExtensionGate({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const [coverPhase, setCoverPhase] = useState<CoverPhase>('off')
   const [coverMark, setCoverMark] = useState(false)
   // Doubles as visibility: non-null only while the notice should be up,
-  // and the id keys the per-user dismiss flag when GOT IT is pressed.
+  // and the id keys the per-user dismiss flag when the notice is closed.
   const [mobileNoticeUserId, setMobileNoticeUserId] = useState<number | null>(
     null
   )
@@ -224,24 +227,13 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
       const userId = result.data.user?.id ?? null
       if (userId === null) return
 
-      // Starts dismissed: a browser that blocks localStorage would
-      // otherwise be nagged on every load with no way to make GOT IT
-      // stick — same trade-off as ExtensionNudge.
-      let dismissed = true
-      try {
-        dismissed =
-          window.localStorage.getItem(noticeDismissKey(userId)) === '1'
-      } catch {
-        // Storage unavailable — keep the notice hidden.
-      }
-
       const show = shouldShowMobileExtensionNotice({
         enabled: GATE_ENABLED,
         signedIn: true,
         capableBrowser,
         countMode,
         mobileViewport,
-        dismissed
+        dismissed: isMobileNoticeDismissed(userId)
       })
       if (show) setMobileNoticeUserId(userId)
     }
@@ -253,14 +245,8 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
     }
   }, [countMode])
 
-  const dismissMobileNotice = () => {
-    if (mobileNoticeUserId !== null) {
-      try {
-        window.localStorage.setItem(noticeDismissKey(mobileNoticeUserId), '1')
-      } catch {
-        // Best effort — state still hides it for this session.
-      }
-    }
+  const closeMobileNotice = () => {
+    if (mobileNoticeUserId !== null) dismissMobileNotice(mobileNoticeUserId)
     setMobileNoticeUserId(null)
   }
 
@@ -270,7 +256,7 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
       {(coverPhase === 'holding' || coverPhase === 'fading') && (
         <div
           aria-hidden="true"
-          className={`fixed inset-0 z-[9999] flex items-center justify-center bg-black transition-opacity ${
+          className={`fixed inset-0 z-[9999] flex items-center justify-center bg-ui-ground transition-opacity ${
             coverPhase === 'fading'
               ? 'pointer-events-none opacity-0'
               : 'opacity-100'
@@ -278,14 +264,14 @@ export function ExtensionGate({ children }: { children: React.ReactNode }) {
           style={{ transitionDuration: `${COVER_FADE_MS}ms` }}
         >
           {coverMark && (
-            <span className="font-mono text-sm font-semibold tracking-[0.4em] text-zinc-100 motion-safe:animate-pulse">
-              CRIBBLE<span className="text-accent">.</span>
+            <span className="ui-rise flex">
+              <LiquidMark size={40} still />
             </span>
           )}
         </div>
       )}
       {mobileNoticeUserId !== null && (
-        <MobileExtensionModal onClose={dismissMobileNotice} />
+        <MobileExtensionModal onClose={closeMobileNotice} />
       )}
     </>
   )

@@ -21,19 +21,25 @@ export function isExtensionInstallEnabled(): boolean {
 }
 
 // The desktop browsers with a live store listing right now, as a phrase
-// copy can drop into a sentence ("Open Cribble on desktop … to install").
-// The Chrome entry spells out that any Chromium browser qualifies: Brave,
-// Edge, Arc, Opera and Vivaldi all install from the Chrome Web Store, and
-// a bare "Chrome" read as an exclusion to users on those. Copy on the
-// welcome step and the mobile notice reads this so it can never name a
-// store that isn't live.
+// copy can drop into a sentence ("Open this link in desktop …"). Edge and
+// Brave are named because both install from the Chrome Web Store, and a
+// bare "Chrome" reads as an exclusion to their users. The welcome handoff
+// and the mobile notice read this, so they never name a store that isn't
+// live.
 export function installableBrowserNames(): string {
-  const names: string[] = []
-  if (EXTENSION_INSTALL_URL !== null) {
-    names.push('Chrome (or any Chromium browser)')
-  }
-  if (FIREFOX_EXTENSION_INSTALL_URL !== null) names.push('Firefox')
-  return names.join(' or ')
+  return browserNames({
+    chrome: EXTENSION_INSTALL_URL !== null,
+    firefox: FIREFOX_EXTENSION_INSTALL_URL !== null
+  })
+}
+
+export function browserNames(live: { chrome: boolean; firefox: boolean }): string {
+  const names = [
+    ...(live.chrome ? ['Chrome', 'Edge', 'Brave'] : []),
+    ...(live.firefox ? ['Firefox'] : [])
+  ]
+  const last = names.pop() ?? ''
+  return names.length > 0 ? `${names.join(', ')} or ${last}` : last
 }
 
 // Never-connected is distinct from temporarily offline: a user whose
@@ -74,23 +80,25 @@ export function extensionBrowserFamily(ua: string): ExtensionBrowserFamily | nul
 
 export type ChromiumForkName = 'Brave' | 'Edge' | 'Arc' | 'Opera' | 'Vivaldi'
 
-// The Chromium fork's own name, for the store card's sublabel only
-// ("Chrome Web Store · works in Brave") — never for capability, which is
+// The Chromium fork's own name, for copy and pictures on the welcome step
+// ("Add Cribble to Brave") — never for capability, which is
 // extensionBrowserFamily's job. Edge, Opera and Vivaldi append their own
 // token to the inherited "Chrome/" UA. Brave and Arc ship a UA identical
-// to Chrome's and only give themselves away through Client Hints brands.
+// to Chrome's: Brave names itself in Client Hints brands, Arc in the theme
+// variables it sets on the page.
 // Google Chrome itself and any fork not listed here read as null, which
-// the card renders as plain Chrome. Pure for the same reason as the
+// that copy treats as plain Chrome. Pure for the same reason as the
 // classifier above.
 export function chromiumForkName(
   ua: string,
-  brands: readonly string[] = []
+  brands: readonly string[] = [],
+  arcTheme = false
 ): ChromiumForkName | null {
   if (brands.includes('Brave')) return 'Brave'
   if (/Edg\//.test(ua)) return 'Edge'
   if (/OPR\//.test(ua)) return 'Opera'
   if (/Vivaldi\//.test(ua)) return 'Vivaldi'
-  if (brands.includes('Arc')) return 'Arc'
+  if (arcTheme || brands.includes('Arc')) return 'Arc'
   return null
 }
 
@@ -112,6 +120,14 @@ function currentBrands(): string[] {
         : undefined
     )
     .filter((brand): brand is string => typeof brand === 'string')
+}
+
+// Arc sets its palette as CSS variables on the page, a moment after load.
+function hasArcTheme(): boolean {
+  if (typeof document === 'undefined') return false
+  return (
+    getComputedStyle(document.documentElement).getPropertyValue('--arc-palette-title') !== ''
+  )
 }
 
 // The running browser's family: null on SSR (no navigator) and on every
@@ -137,7 +153,7 @@ export function currentChromiumForkName(): ChromiumForkName | null {
   ) {
     return null
   }
-  return chromiumForkName(navigator.userAgent, currentBrands())
+  return chromiumForkName(navigator.userAgent, currentBrands(), hasArcTheme())
 }
 
 // The store listing for a browser family — null while that listing isn't

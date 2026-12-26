@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { isTouchMac } from '@/lib/mobileUserAgent'
 import { DesktopHandoff, type HandoffLink, type PhoneView } from './DesktopHandoff'
 import { formatKey, keyPayload } from './inviteKey'
 import { InviteKeyField, type InvitePrefill } from './InviteKeyField'
@@ -10,11 +11,6 @@ import { ProviderLinks } from './ProviderLinks'
 // Before paint in the browser, so an iPad never shows the desktop panel once
 // hydrated; the server has no layout phase and would warn.
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
-
-/** iPadOS Safari sends a desktop Mac UA; only touch points give it away. */
-function isTouchMac(): boolean {
-  return /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
-}
 
 export interface LoginPanelProps {
   /** The server's read of the User-Agent. */
