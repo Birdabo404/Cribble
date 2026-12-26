@@ -78,3 +78,12 @@ export function resolveTwitterRedirectUri(request: NextRequest, appUrl: string):
 
   return process.env.TWITTER_REDIRECT_URI || `${appUrl}/api/auth/twitter/callback`
 }
+
+/** Google OAuth callback URL, listed under the OAuth client's redirect URIs. */
+export function resolveGoogleRedirectUri(request: NextRequest, appUrl: string): string {
+  if (process.env.NODE_ENV !== 'production') {
+    return `${appUrl}/api/auth/google/callback`
+  }
+
+  return process.env.GOOGLE_REDIRECT_URI || `${appUrl}/api/auth/google/callback`
+}
