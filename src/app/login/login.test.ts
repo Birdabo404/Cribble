@@ -25,6 +25,13 @@ describe('loginErrorMessage', () => {
     expect(loginErrorMessage('twitter_token_failed')).toMatch(/^X sign-in failed/)
   })
 
+  it('does not tell someone to retry a login that will always be refused', () => {
+    for (const key of ['github_account_conflict', 'twitter_account_conflict']) {
+      expect(loginErrorMessage(key)).toMatch(/different sign-in/)
+      expect(loginErrorMessage(key)).not.toMatch(/try again/)
+    }
+  })
+
   it('ignores unknown keys instead of echoing them', () => {
     expect(loginErrorMessage('<script>')).toBeNull()
     expect(loginErrorMessage('toString')).toBeNull()
