@@ -8,11 +8,16 @@ import { publicProfileCacheTag } from '@/lib/publicProfile'
 import { checkRateLimit, rateLimitConfigs } from '@/lib/rateLimit'
 import { runTeamIdentityTripwire } from '@/lib/teamTripwire'
 import {
+  decideNewSignup,
+  linkableInvite,
+  loginUrl,
+  SIGNUP_INTENT_COOKIE
+} from '@/lib/signupIntent'
+import {
   logSignupInviteRedemption,
   redeemedInviteId,
   redeemSignupInvite,
-  releaseSignupInviteUse,
-  signupInviteRedirectError
+  releaseSignupInviteUse
 } from '@/lib/signupInvite'
 
 export const dynamic = 'force-dynamic'
@@ -116,11 +121,17 @@ export async function GET(request: NextRequest) {
     const displayName = xUser.name || username
     const avatar = xUser.profile_image_url || ''
 
-    const { data: existingUser } = await supabase
+    const { data: existingUser, error: lookupError } = await supabase
       .from('users')
       .select('*')
       .eq('twitter_id', providerId)
-      .single()
+      .maybeSingle()
+    if (lookupError) {
+      // Not the same as "no account": reading an outage that way would tell
+      // a returning user on a phone that they have to sign up.
+      console.error('Failed to look up X user:', lookupError)
+      return NextResponse.redirect(`${appUrl}/login?error=twitter_user_lookup_failed`)
+    }
 
     let user
     if (existingUser) {
@@ -175,17 +186,28 @@ export async function GET(request: NextRequest) {
         avatar
       })
     } else {
-      // Open signup. A cribble_invite cookie still redeems — staff keys
-      // and friend referrals both land here so referral points still pay.
-      const invite = await redeemSignupInvite(
-        supabase,
-        request.cookies.get('cribble_invite')?.value
-      )
-      const inviteError = signupInviteRedirectError(invite)
-      if (inviteError) {
-        return NextResponse.redirect(`${appUrl}/login?error=${inviteError}`)
+      const inviteCookie = request.cookies.get('cribble_invite')?.value
+
+      // Decided before the invite redeems, so a handoff leaves the code
+      // unspent for the desktop signup it is carried to.
+      const decision = decideNewSignup(request)
+      if (decision.action === 'handoff') {
+        const response = NextResponse.redirect(
+          loginUrl(appUrl, { invite: linkableInvite(inviteCookie), handoff: true })
+        )
+        response.cookies.delete('twitter_oauth_state')
+        response.cookies.delete('twitter_code_verifier')
+        response.cookies.delete('cribble_invite')
+        response.cookies.delete(SIGNUP_INTENT_COOKIE)
+        return response
       }
-      const inviteCodeId = redeemedInviteId(invite)
+
+      // Open signup. A cribble_invite cookie still redeems — staff keys
+      // and friend referrals both land here so referral points still pay —
+      // but one that doesn't never costs the signup.
+      const inviteCodeId = redeemedInviteId(
+        await redeemSignupInvite(supabase, inviteCookie)
+      )
 
       const { data: created, error: insertError } = await supabase
         .from('users')
@@ -195,6 +217,7 @@ export async function GET(request: NextRequest) {
           twitter_username: username,
           twitter_name: displayName,
           twitter_profile_image: avatar,
+          metadata: decision.metadata,
           created_at: new Date().toISOString(),
           last_login: new Date().toISOString()
         })
@@ -244,6 +267,7 @@ export async function GET(request: NextRequest) {
     response.cookies.delete('twitter_oauth_state')
     response.cookies.delete('twitter_code_verifier')
     response.cookies.delete('cribble_invite')
+    response.cookies.delete(SIGNUP_INTENT_COOKIE)
     return response
   } catch (err) {
     console.error('X OAuth callback error:', err)

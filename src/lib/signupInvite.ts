@@ -2,24 +2,16 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 // Optional invite redemption for first-time OAuth signups.
 //
-// Sign-in is open: a missing cookie creates the account with no invite.
-// A present cookie still has to redeem — staff keys and personal referral
-// links both land here, and the referral reward can only find the recruit
-// through the invite_redemptions row written after insert.
+// Sign-in is open, so an invite is only ever extra credit: a missing,
+// stale, or unverifiable cookie creates the account without one. A code
+// that does redeem has to be logged after the insert — the referral reward
+// finds the recruit through that invite_redemptions row.
 
 export type SignupInvite =
   | { status: 'none' }
   | { status: 'redeemed'; inviteCodeId: number }
   | { status: 'invalid' }
   | { status: 'failed' }
-
-export function signupInviteRedirectError(
-  invite: SignupInvite
-): 'invite_check_failed' | 'invite_invalid' | null {
-  if (invite.status === 'failed') return 'invite_check_failed'
-  if (invite.status === 'invalid') return 'invite_invalid'
-  return null
-}
 
 export function redeemedInviteId(invite: SignupInvite): number | null {
   return invite.status === 'redeemed' ? invite.inviteCodeId : null

@@ -3,8 +3,7 @@ import {
   logSignupInviteRedemption,
   redeemedInviteId,
   redeemSignupInvite,
-  releaseSignupInviteUse,
-  signupInviteRedirectError
+  releaseSignupInviteUse
 } from './signupInvite'
 
 type RpcResult = { data: unknown; error: { message?: string } | null }
@@ -90,14 +89,11 @@ describe('redeemSignupInvite', () => {
   })
 })
 
-describe('signupInviteRedirectError / redeemedInviteId', () => {
-  it('only redirects when a presented key could not be claimed', () => {
-    expect(signupInviteRedirectError({ status: 'none' })).toBeNull()
-    expect(signupInviteRedirectError({ status: 'redeemed', inviteCodeId: 1 })).toBeNull()
-    expect(signupInviteRedirectError({ status: 'invalid' })).toBe('invite_invalid')
-    expect(signupInviteRedirectError({ status: 'failed' })).toBe('invite_check_failed')
+describe('redeemedInviteId', () => {
+  it('has an id only for a claimed key, so every other state signs up without one', () => {
     expect(redeemedInviteId({ status: 'none' })).toBeNull()
     expect(redeemedInviteId({ status: 'invalid' })).toBeNull()
+    expect(redeemedInviteId({ status: 'failed' })).toBeNull()
     expect(redeemedInviteId({ status: 'redeemed', inviteCodeId: 7 })).toBe(7)
   })
 })
