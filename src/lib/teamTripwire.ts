@@ -9,7 +9,7 @@ import { insertMissingNotifications } from '@/lib/notifications'
 // against the hijack-and-rebrand attack: buy a team plan on a throwaway
 // account, pass review, then rename the account to impersonate a real
 // company. Every code path that re-syncs an existing user's handle,
-// display name or avatar (today: the GitHub and X OAuth callbacks)
+// display name or avatar (today: the OAuth callbacks)
 // calls runTeamIdentityTripwire AFTER writing the new values. When the
 // account was an approved team and something genuinely changed, the
 // approval flips back to 'pending' (re-queueing it in /admin/teams),
@@ -23,7 +23,7 @@ import { insertMissingNotifications } from '@/lib/notifications'
 
 /** The three identity fields the review decision was based on. */
 export interface TeamIdentityFields {
-  /** users.twitter_username — the login handle (GitHub login / X handle). */
+  /** users.twitter_username — the GitHub login, X handle, or Google user's pick. */
   username: string | null
   /** users.twitter_name — the display name. */
   name: string | null

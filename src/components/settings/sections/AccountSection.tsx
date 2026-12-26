@@ -32,7 +32,7 @@ type MeState =
   | { phase: 'ready'; user: MeUser; activeDevice: ActiveDevice | null }
 
 const IDENTITY_DESCRIPTION =
-  'Your name, handle, and avatar come from the account you signed in with, so they are not editable here.'
+  'Your name, handle, and avatar come from the account you signed in with, or from your Google sign-up. They are not editable here.'
 
 // The /api/user/me response carries no auth-provider field, so no X/GitHub
 // provider badge is shown — identity is presented provider-agnostically.
@@ -353,7 +353,7 @@ export function AccountSection() {
 
             <TextField
               label="Waitlist email"
-              description="Also remove this email from the waitlist (optional). Your account itself stores no email address."
+              description="Also remove this email from the waitlist (optional). The waitlist is separate from your account."
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}

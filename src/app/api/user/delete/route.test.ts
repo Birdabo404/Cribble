@@ -94,8 +94,8 @@ beforeEach(() => {
   sessionMock.mockResolvedValue({ ok: true, userId: USER_ID })
 })
 
-describe('DELETE /api/user/delete — agent data', () => {
-  it('deletes agent keys, daily usage, and sharing with an explicit current-user filter', async () => {
+describe('DELETE /api/user/delete', () => {
+  it('deletes agent data and sign-in identities with an explicit current-user filter', async () => {
     const request = new NextRequest('https://cribble.dev/api/user/delete', {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },
@@ -113,7 +113,8 @@ describe('DELETE /api/user/delete — agent data', () => {
       'agent_usage_daily',
       'agent_usage_events',
       'agent_usage_clients',
-      'agent_usage_sharing'
+      'agent_usage_sharing',
+      'user_identities'
     ]) {
       const operations = state.operations.filter((operation) => operation.table === table)
       expect(operations).toEqual([
