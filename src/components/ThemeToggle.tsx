@@ -31,14 +31,15 @@ function ThemeIcon({ isLight, className = 'h-3 w-3' }: { isLight: boolean; class
  * (falls back to an instant swap elsewhere / under reduced motion).
  *
  * variant 'chip' is the standalone bordered button; 'rail' renders as a
- * command-rail row (icon column + clipped label, tooltip when collapsed).
+ * command-rail row (icon column + clipped label, tooltip when collapsed);
+ * 'icon' is the product UI's 44px icon button.
  */
 export function ThemeToggle({
   className = '',
   variant = 'chip'
 }: {
   className?: string
-  variant?: 'chip' | 'rail'
+  variant?: 'chip' | 'rail' | 'icon'
 }) {
   const { resolvedTheme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
@@ -89,6 +90,21 @@ export function ThemeToggle({
         <span className="nav-tip glass-pop rounded-md px-2.5 py-1.5 text-[9px] tracking-[0.3em] text-zinc-200">
           THEME
         </span>
+      </button>
+    )
+  }
+
+  if (variant === 'icon') {
+    return (
+      <button
+        type="button"
+        onClick={toggleTheme}
+        data-sfx={sfx}
+        aria-label={ariaLabel}
+        title={ariaLabel}
+        className={`ui-press ui-icon-btn ${className}`}
+      >
+        {mounted && <ThemeIcon isLight={isLight} className="h-[18px] w-[18px]" />}
       </button>
     )
   }

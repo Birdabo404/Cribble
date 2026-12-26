@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_AGENT_PROGRESS,
   EMPTY_EXTENSION_PROGRESS,
+  clearWelcomeProgress,
   loadWelcomeProgress,
+  readTokenSetupRequest,
   saveWelcomeProgress,
   type WelcomeProgress
 } from './welcomeProgress'
@@ -122,5 +124,31 @@ describe('loadWelcomeProgress extension fields', () => {
     const loaded = loadWelcomeProgress()
     expect(loaded?.fastResume).toBe(false)
     expect(loaded?.extension.pinAcknowledged).toBe(false)
+  })
+})
+
+describe('readTokenSetupRequest', () => {
+  beforeEach(() => {
+    installFakeWindow()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('reads the link a phone sent', () => {
+    expect(readTokenSetupRequest(new URLSearchParams())).toBe(false)
+    expect(readTokenSetupRequest(new URLSearchParams('setup=else'))).toBe(false)
+    expect(readTokenSetupRequest(new URLSearchParams('setup=tokens'))).toBe(true)
+  })
+
+  it('remembers it through a reload that drops the query', () => {
+    readTokenSetupRequest(new URLSearchParams('setup=tokens'))
+    expect(readTokenSetupRequest(new URLSearchParams())).toBe(true)
+  })
+
+  it('forgets it once the flow is finished', () => {
+    readTokenSetupRequest(new URLSearchParams('setup=tokens'))
+    clearWelcomeProgress()
+    expect(readTokenSetupRequest(new URLSearchParams())).toBe(false)
   })
 })

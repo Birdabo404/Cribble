@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 /**
  * Icon set for the welcome flow.
  * Stroke glyphs are drawn on a 24px grid (Lucide path data, ISC license).
- * Brand marks use official path data from Simple Icons (CC0).
+ * BRAND_PATHS is official path data from Simple Icons (CC0).
  * Everything renders in currentColor so parents control the hue.
  */
 
@@ -31,21 +31,6 @@ function Stroke({
       aria-hidden
     >
       {children}
-    </svg>
-  )
-}
-
-function Brand({ size = 20, className = '', d }: IconProps & { d: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="currentColor"
-      className={className}
-      aria-hidden
-    >
-      <path d={d} />
     </svg>
   )
 }
@@ -223,25 +208,8 @@ export function IconAsterisk(p: IconProps) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Privacy + chrome                                                    */
+/* Controls                                                            */
 /* ------------------------------------------------------------------ */
-
-export function IconActivity(p: IconProps) {
-  return (
-    <Stroke {...p}>
-      <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
-    </Stroke>
-  )
-}
-
-export function IconShieldCheck(p: IconProps) {
-  return (
-    <Stroke {...p}>
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-      <path d="m9 12 2 2 4-4" />
-    </Stroke>
-  )
-}
 
 export function IconCheck(p: IconProps) {
   return (
@@ -256,24 +224,6 @@ export function IconX(p: IconProps) {
     <Stroke {...p}>
       <path d="M18 6 6 18" />
       <path d="m6 6 12 12" />
-    </Stroke>
-  )
-}
-
-export function IconArrowRight(p: IconProps) {
-  return (
-    <Stroke {...p}>
-      <path d="M5 12h14" />
-      <path d="m12 5 7 7-7 7" />
-    </Stroke>
-  )
-}
-
-export function IconArrowLeft(p: IconProps) {
-  return (
-    <Stroke {...p}>
-      <path d="M19 12H5" />
-      <path d="m12 19-7-7 7-7" />
     </Stroke>
   )
 }
@@ -294,20 +244,84 @@ export function IconFlame(p: IconProps) {
   )
 }
 
-export function IconTerminal(p: IconProps) {
-  return (
-    <Stroke {...p}>
-      <path d="m4 17 6-6-6-6" />
-      <path d="M12 19h8" />
-    </Stroke>
-  )
-}
-
 export function IconCopy(p: IconProps) {
   return (
     <Stroke {...p}>
       <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
       <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </Stroke>
+  )
+}
+
+export function IconShare(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="M12 15V3" />
+      <path d="m7 8 5-5 5 5" />
+      <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+    </Stroke>
+  )
+}
+
+export function IconShuffle(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="m18 14 4 4-4 4" />
+      <path d="m18 2 4 4-4 4" />
+      <path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22" />
+      <path d="M2 6h1.972a4 4 0 0 1 3.6 2.2" />
+      <path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45" />
+    </Stroke>
+  )
+}
+
+export function IconCube(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+      <path d="m3.3 7 8.7 5 8.7-5" />
+      <path d="M12 22V12" />
+    </Stroke>
+  )
+}
+
+export function IconCog(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
+      <circle cx="12" cy="12" r="3" />
+    </Stroke>
+  )
+}
+
+/** Marks a link that opens another site in a new tab. */
+export function IconOpenTab(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <path d="M7 7h10v10" />
+      <path d="M7 17 17 7" />
+    </Stroke>
+  )
+}
+
+export function IconAlert(p: IconProps) {
+  return (
+    <Stroke {...p}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 8v4" />
+      <path d="M12 16h.01" />
+    </Stroke>
+  )
+}
+
+export function IconPin({ filled = false, ...p }: IconProps & { filled?: boolean }) {
+  return (
+    <Stroke {...p}>
+      <path d="M12 17v5" />
+      <path
+        d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
+        fill={filled ? 'currentColor' : 'none'}
+      />
     </Stroke>
   )
 }
@@ -356,93 +370,3 @@ export const BRAND_PATHS = {
   // slug, so its lightning is the official StackBlitz mark.
   bolt: 'M10.797 14.182H3.635L16.728 0l-3.525 9.818h7.162L7.272 24l3.524-9.818Z'
 } as const
-
-export function BrandOpenAI(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.openai} />
-}
-
-export function BrandClaude(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.claude} />
-}
-
-export function BrandGemini(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.gemini} />
-}
-
-export function BrandPerplexity(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.perplexity} />
-}
-
-export function BrandCursor(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.cursor} />
-}
-
-export function BrandCopilot(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.copilot} />
-}
-
-export function BrandGrok(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.grok} />
-}
-
-export function BrandDeepSeek(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.deepseek} />
-}
-
-export function BrandWindsurf(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.windsurf} />
-}
-
-export function BrandV0(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.v0} />
-}
-
-export function BrandReplit(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.replit} />
-}
-
-export function BrandBolt(p: IconProps) {
-  return <Brand {...p} d={BRAND_PATHS.bolt} />
-}
-
-/* ------------------------------------------------------------------ */
-/* Browser marks (Simple Icons, CC0) — extension store cards           */
-/* ------------------------------------------------------------------ */
-
-// Kept out of BRAND_PATHS: that map feeds the leaderboard's tool marks,
-// and browsers are not tools on the board.
-const CHROME_PATH =
-  'M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z'
-
-const FIREFOX_PATH =
-  'M8.824 7.287c.008 0 .004 0 0 0zm-2.8-1.4c.006 0 .003 0 0 0zm16.754 2.161c-.505-1.215-1.53-2.528-2.333-2.943.654 1.283 1.033 2.57 1.177 3.53l.002.02c-1.314-3.278-3.544-4.6-5.366-7.477-.091-.147-.184-.292-.273-.446a3.545 3.545 0 01-.13-.24 2.118 2.118 0 01-.172-.46.03.03 0 00-.027-.03.038.038 0 00-.021 0l-.006.001a.037.037 0 00-.01.005L15.624 0c-2.585 1.515-3.657 4.168-3.932 5.856a6.197 6.197 0 00-2.305.587.297.297 0 00-.147.37c.057.162.24.24.396.17a5.622 5.622 0 012.008-.523l.067-.005a5.847 5.847 0 011.957.222l.095.03a5.816 5.816 0 01.616.228c.08.036.16.073.238.112l.107.055a5.835 5.835 0 01.368.211 5.953 5.953 0 012.034 2.104c-.62-.437-1.733-.868-2.803-.681 4.183 2.09 3.06 9.292-2.737 9.02a5.164 5.164 0 01-1.513-.292 4.42 4.42 0 01-.538-.232c-1.42-.735-2.593-2.121-2.74-3.806 0 0 .537-2 3.845-2 .357 0 1.38-.998 1.398-1.287-.005-.095-2.029-.9-2.817-1.677-.422-.416-.622-.616-.8-.767a3.47 3.47 0 00-.301-.227 5.388 5.388 0 01-.032-2.842c-1.195.544-2.124 1.403-2.8 2.163h-.006c-.46-.584-.428-2.51-.402-2.913-.006-.025-.343.176-.389.206-.406.29-.787.616-1.136.974-.397.403-.76.839-1.085 1.303a9.816 9.816 0 00-1.562 3.52c-.003.013-.11.487-.19 1.073-.013.09-.026.181-.037.272a7.8 7.8 0 00-.069.667l-.002.034-.023.387-.001.06C.386 18.795 5.593 24 12.016 24c5.752 0 10.527-4.176 11.463-9.66.02-.149.035-.298.052-.448.223-1.926-.025-3.952-.729-5.844z'
-
-export function BrandChrome(p: IconProps) {
-  return <Brand {...p} d={CHROME_PATH} />
-}
-
-export function BrandFirefox(p: IconProps) {
-  return <Brand {...p} d={FIREFOX_PATH} />
-}
-
-/** Midjourney's brand mark is a sailboat — drawn as a stroke glyph to
- *  match the set (no official mark exists in Simple Icons). */
-export function BrandMidjourney(p: IconProps) {
-  return (
-    <Stroke {...p}>
-      <path d="M22 18H2a4 4 0 0 0 4 4h12a4 4 0 0 0 4-4Z" />
-      <path d="M21 14 10 2 3 14h18Z" />
-      <path d="M10 2v16" />
-    </Stroke>
-  )
-}
-
-/** Lovable has no mark in Simple Icons — its wordmark heart drawn as a
- *  stroke glyph to match the set. */
-export function BrandLovable(p: IconProps) {
-  return (
-    <Stroke {...p}>
-      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-    </Stroke>
-  )
-}

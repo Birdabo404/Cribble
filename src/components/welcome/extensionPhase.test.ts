@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { ExtensionIdentity } from '@/lib/extensionBridge'
 import {
+  MAX_AUTO_RECONNECTS,
+  STORE_RETURN_MS,
   deriveExtensionPhase,
   isLinked,
+  shouldReconnect,
   type ExtensionPhase,
-  type ExtensionPhaseInput
+  type ExtensionPhaseInput,
+  type StoreReturnInput
 } from './extensionPhase'
 
 const LINKED_IDENTITY: ExtensionIdentity = {
@@ -84,7 +88,9 @@ describe('deriveExtensionPhase', () => {
     detected: false,
     identity: null,
     userId: 42,
-    pinAcknowledged: false
+    pinAcknowledged: false,
+    signalVerified: false,
+    revealed: false
   }
 
   const cases: {
@@ -157,12 +163,65 @@ describe('deriveExtensionPhase', () => {
       name: 'pin acknowledged but nothing detected',
       input: { pinAcknowledged: true },
       phase: 'install'
+    },
+    {
+      name: 'server has tracked score',
+      input: {
+        detected: true,
+        identity: LINKED_IDENTITY,
+        pinAcknowledged: true,
+        signalVerified: true
+      },
+      phase: 'reveal'
+    },
+    {
+      // Score can land while the user is still on the practice toolbar.
+      name: 'server has tracked score but the pin is still open',
+      input: { detected: true, identity: LINKED_IDENTITY, signalVerified: true },
+      phase: 'pin'
+    },
+    {
+      name: 'server has tracked score but the extension is gone',
+      input: { pinAcknowledged: true, signalVerified: true },
+      phase: 'install'
+    },
+    {
+      name: 'reveal already shown, then a handshake is missed',
+      input: { pinAcknowledged: true, signalVerified: true, revealed: true },
+      phase: 'reveal'
     }
   ]
 
   for (const c of cases) {
     it(`${c.name} derives ${c.phase}`, () => {
       expect(deriveExtensionPhase({ ...base, ...c.input })).toBe(c.phase)
+    })
+  }
+})
+
+describe('shouldReconnect', () => {
+  const back: StoreReturnInput = {
+    detected: false,
+    storeOpenedAt: 1_000,
+    autoReconnects: 0,
+    leftAt: 2_000,
+    now: 2_000 + STORE_RETURN_MS
+  }
+
+  it('reloads once when a store visit ends with nothing detected', () => {
+    expect(shouldReconnect(back)).toBe(true)
+  })
+
+  const holds: [string, Partial<StoreReturnInput>][] = [
+    ['the extension already answered', { detected: true }],
+    ['the store was never opened', { storeOpenedAt: null }],
+    ['the tab was never left', { leftAt: null }],
+    ['the visit was a glance', { now: 2_000 + STORE_RETURN_MS - 1 }],
+    ['the reload budget is spent', { autoReconnects: MAX_AUTO_RECONNECTS }]
+  ]
+  for (const [name, patch] of holds) {
+    it(`stays put when ${name}`, () => {
+      expect(shouldReconnect({ ...back, ...patch })).toBe(false)
     })
   }
 })

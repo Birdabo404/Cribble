@@ -50,6 +50,21 @@ const config: Config = {
         white: 'rgb(var(--c-white) / <alpha-value>)',
         zinc,
         gray,
+        // Product UI roles (see "Product UI" in globals.css)
+        ui: {
+          ground: 'rgb(var(--ui-ground) / <alpha-value>)',
+          surface: 'rgb(var(--ui-surface) / <alpha-value>)',
+          raised: 'rgb(var(--ui-raised) / <alpha-value>)',
+          line: 'rgb(var(--ui-line) / <alpha-value>)',
+          'line-strong': 'rgb(var(--ui-line-strong) / <alpha-value>)',
+          ink: 'rgb(var(--ui-ink) / <alpha-value>)',
+          'ink-2': 'rgb(var(--ui-ink-2) / <alpha-value>)',
+          'ink-3': 'rgb(var(--ui-ink-3) / <alpha-value>)',
+          accent: 'rgb(var(--ui-accent) / <alpha-value>)',
+          'accent-text': 'rgb(var(--ui-accent-text) / <alpha-value>)',
+          'on-accent': 'rgb(var(--ui-on-accent) / <alpha-value>)',
+          ok: 'rgb(var(--ui-ok) / <alpha-value>)',
+        },
         // Cribble brand colors
         'cribble-teal': '#4ecdc4',
         'cribble-dark': '#1a1a1a',

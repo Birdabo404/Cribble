@@ -3,26 +3,24 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import { validateSvgAsset } from './svgAssetValidator'
 
-const AGENTS_DIR = join(process.cwd(), 'public', 'agents')
+const ASSET_DIRS = ['agents', 'brands'].map((dir) => join(process.cwd(), 'public', dir))
 
 const reason = (svg: string) => {
   const result = validateSvgAsset(svg)
   return result.ok ? null : result.reason
 }
 
-describe('pinned agent SVG assets', () => {
-  const svgFiles = readdirSync(AGENTS_DIR).filter((file) => file.endsWith('.svg'))
+describe.each(ASSET_DIRS)('pinned SVG assets in %s', (dir) => {
+  const svgFiles = readdirSync(dir).filter((file) => file.endsWith('.svg'))
 
   it('has SVG assets to gate (registry image marks ship as svg or png)', () => {
     expect(svgFiles.length).toBeGreaterThan(0)
   })
 
-  for (const file of svgFiles) {
-    it(`validates ${file}`, () => {
-      const source = readFileSync(join(AGENTS_DIR, file), 'utf8')
-      expect(validateSvgAsset(source)).toEqual({ ok: true })
-    })
-  }
+  it.each(svgFiles)('validates %s', (file) => {
+    const source = readFileSync(join(dir, file), 'utf8')
+    expect(validateSvgAsset(source)).toEqual({ ok: true })
+  })
 })
 
 describe('validateSvgAsset — permitted constructs', () => {
