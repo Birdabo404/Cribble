@@ -48,15 +48,13 @@ export interface LandingLive {
 }
 
 /**
- * How "players" is counted, in one place: every user_scores row whose
- * users.status is null or 'active' — the exact eligibility the
- * leaderboard_standings RPC applies (migration 060, INNER JOIN users WHERE
- * status IS NULL OR status = 'active'). Score does not matter: an account
- * on the board with 0 points is still a player, so this is the board's
- * length, not the count of scorers.
+ * How "players" is counted, in one place: accounts on the all-time board,
+ * which since migration 076 means users.status null or 'active' and real
+ * tracked score. An account that signed up and never synced is not a
+ * player, and neither is one holding only referral points.
  */
 export const RANKED_DEFINITION =
-  'user_scores rows whose users.status is null or active — the leaderboard_standings eligibility, regardless of score'
+  'active accounts with tracked score (total_score - bonus_score > 0) — the leaderboard_standings all-time eligibility'
 
 const LANDING_REVALIDATE_SECONDS = 300
 const DAY_MS = 86_400_000
@@ -116,39 +114,15 @@ async function loadSeason(
 /** Eligible accounts, expressed as a PostgREST filter usable on `users`. */
 const ELIGIBLE_STATUS_FILTER = 'status.is.null,status.eq.active'
 
-/**
- * RANKED_DEFINITION as two cheap head-counts. supabase-js cannot express
- * "count user_scores INNER JOIN users WHERE eligible" as a head request, so
- * count every score row, then subtract the rows belonging to ineligible
- * (banned/suspended) users — a list that stays tiny, so the `in` filter is
- * safe as a query string.
- */
-async function loadPlayerCount(supabase: SupabaseClient): Promise<number | null> {
+/** RANKED_DEFINITION, counted by the database next to the ranker it mirrors. */
+export async function loadPlayerCount(supabase: SupabaseClient): Promise<number | null> {
   try {
-    const [scores, ineligible] = await Promise.all([
-      supabase.from('user_scores').select('user_id', { count: 'exact', head: true }),
-      supabase.from('users').select('id').not('status', 'is', null).neq('status', 'active')
-    ])
-    if (scores.error || scores.count === null) {
-      console.warn('[LandingLive] Player count failed:', scores.error?.message)
+    const { data, error } = await supabase.rpc('leaderboard_player_count')
+    if (error || typeof data !== 'number') {
+      console.warn('[LandingLive] Player count failed:', error?.message)
       return null
     }
-    if (ineligible.error) {
-      console.warn('[LandingLive] Ineligible users read failed:', ineligible.error.message)
-      return null
-    }
-    const ineligibleIds = (ineligible.data || []).map((row) => Number(row.id))
-    if (ineligibleIds.length === 0) return scores.count
-
-    const excluded = await supabase
-      .from('user_scores')
-      .select('user_id', { count: 'exact', head: true })
-      .in('user_id', ineligibleIds)
-    if (excluded.error || excluded.count === null) {
-      console.warn('[LandingLive] Ineligible score count failed:', excluded.error?.message)
-      return null
-    }
-    return Math.max(0, scores.count - excluded.count)
+    return data
   } catch (err) {
     console.warn('[LandingLive] Player count unavailable:', err)
     return null

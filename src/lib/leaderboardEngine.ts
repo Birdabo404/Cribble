@@ -63,7 +63,7 @@ export interface StandingsDiff {
 /** Most players a board read serves — a payload safety valve, not a
  *  product ceiling. Every ranked player appears until the population
  *  passes this. Must stay within the validation ceiling of the
- *  leaderboard_standings database function (migration 060). */
+ *  leaderboard_standings database function (migration 076). */
 export const BOARD_LIMIT = 1000
 
 /** How long a climb/drop arrow stays visible after the movement. */
