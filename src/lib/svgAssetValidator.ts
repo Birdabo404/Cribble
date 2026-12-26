@@ -1,5 +1,5 @@
 // Fail-closed validator for the pinned SVG brand assets under
-// /public/agents. These files are third-party artwork committed into the
+// /public/agents and /public/brands. These files are third-party artwork committed into the
 // repo, so they get a supply-chain gate: a test validates every one of
 // them, and anything the validator cannot positively parse and approve is
 // rejected — unknown elements, unknown attributes, or malformed markup all
@@ -70,6 +70,8 @@ const ALLOWED_ATTRIBUTES = new Set([
   'y2',
   'cx',
   'cy',
+  'fx',
+  'fy',
   'r',
   'rx',
   'ry',
