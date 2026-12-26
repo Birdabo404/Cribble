@@ -36,7 +36,7 @@ interface TeamRow {
   display_name: string
   avatar: string | null
   provider_user_id: string | null
-  provider_hint: 'github' | 'x' | 'unknown'
+  provider_hint: 'github' | 'x' | 'google' | 'unknown'
   account_status: string
   tier: string
   review_status: string
@@ -80,6 +80,8 @@ function providerLabel(hint: TeamRow['provider_hint']): string {
       return 'GitHub'
     case 'x':
       return 'X'
+    case 'google':
+      return 'Google'
     case 'unknown':
       return 'Unknown'
     default: {

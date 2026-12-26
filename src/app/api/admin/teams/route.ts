@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { latestIdentities, providerFromAvatar } from '@/lib/auth/identities'
 import { checkRateLimit, createRateLimitResponse, rateLimitConfigs } from '@/lib/rateLimit'
 import { getStaffUser } from '@/lib/staffAuth'
 import { createServiceClient } from '@/lib/supabaseServer'
@@ -9,9 +10,9 @@ import { getTeamSeatUsage } from '@/lib/teams'
 // the accounts awaiting review (team_review_status='pending'); pass
 // ?status=approved|rejected to audit past decisions. Each row carries
 // the anti-impersonation signals staff review against: OAuth
-// provider identity (users.twitter_id — GitHub and X ids share the
-// column, there is no provider column), account age, website claim,
-// current tier (a rejected/lapsed team shows FREE) and seat usage.
+// provider identity (user_identities, or users.twitter_id plus a guess
+// from the avatar for an account that has none), account age, website
+// claim, current tier (a rejected/lapsed team shows FREE) and seat usage.
 
 export const dynamic = 'force-dynamic'
 
@@ -29,21 +30,6 @@ function parseStatus(raw: string | null): ReviewStatus {
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
-
-/** Best-effort provider guess from the avatar host. The users table
- *  stores no provider column — GitHub and X both live in twitter_* —
- *  so this is a review hint, never an authorization input. */
-function providerHint(avatar: string | null): 'github' | 'x' | 'unknown' {
-  if (!avatar) return 'unknown'
-  try {
-    const host = new URL(avatar).hostname.toLowerCase()
-    if (host.endsWith('githubusercontent.com')) return 'github'
-    if (host.endsWith('twimg.com')) return 'x'
-    return 'unknown'
-  } catch {
-    return 'unknown'
-  }
-}
 
 export async function GET(request: NextRequest) {
   const rateLimitResult = checkRateLimit(request, rateLimitConfigs.api)
@@ -78,6 +64,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to load teams' }, { status: 500 })
     }
 
+    const identities = await latestIdentities(
+      supabase,
+      (data ?? []).map((row) => Number(row.id))
+    )
+
     // Seat usage per team via the shared helper (pending invites hold a
     // seat). One count query per row is fine here — the review queue is a
     // manually-worked list, not a hot path. A failed count degrades to
@@ -93,14 +84,15 @@ export async function GET(request: NextRequest) {
 
         const meta = (row.metadata || {}) as Record<string, unknown>
         const avatar = row.twitter_profile_image || null
+        const identity = identities.get(Number(row.id))
 
         return {
           userId: Number(row.id),
           username: row.twitter_username || null,
           display_name: row.twitter_name || row.twitter_username || `User${row.id}`,
           avatar,
-          provider_user_id: row.twitter_id ? String(row.twitter_id) : null,
-          provider_hint: providerHint(avatar),
+          provider_user_id: identity?.providerUserId ?? row.twitter_id ?? null,
+          provider_hint: identity?.provider ?? providerFromAvatar(avatar) ?? 'unknown',
           account_status: row.status || 'active',
           tier: (row.subscription_tier || 'FREE').toUpperCase(),
           review_status: row.team_review_status,
