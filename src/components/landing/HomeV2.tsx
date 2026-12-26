@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useMemo, useRef } from 'react'
-import WorldwideText from '@/components/WorldwideText'
 import { accentA } from '@/lib/theme'
 import type { GlobePinInput } from '@/components/ditherEarthRenderer'
 import type { GlobeHandle } from '@/components/Globe'
@@ -127,9 +126,9 @@ export default function HomeV2({
               size container so the numeral can size itself to this column
               (see .lx-numeral). During the pinned entry the static text
               exits as SplitText masked lines (.lx-hero-title /
-              .lx-hero-tagline) while blocks with dynamic children
-              (WorldwideText) lift out whole (.lx-hero-exit) — SplitText
-              must never own DOM that React re-renders. */}
+              .lx-hero-tagline) while the other blocks lift out whole
+              (.lx-hero-exit) — SplitText must never own DOM that React
+              re-renders. */}
           <div className="flex min-w-0 flex-col justify-center py-[var(--rhythm-3)] [container-type:inline-size] lg:col-span-7 lg:py-10 lg:pr-8">
             <Numeral />
 
@@ -144,7 +143,7 @@ export default function HomeV2({
                 ranking AI users,
               </div>
               <div className="lx-hero-exit worldwide-anchor mt-[var(--rhythm-1)]">
-                <WorldwideText />
+                <em className="worldwide-text">worldwide</em>
               </div>
             </div>
 

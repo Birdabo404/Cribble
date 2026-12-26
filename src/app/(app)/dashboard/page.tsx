@@ -164,7 +164,7 @@ export default function DashboardV3() {
             wraps into a two-line stamp (leader hidden, barcode right-aligned)
             instead of overflowing a ~390px phone. */}
         <footer className="mt-10 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 font-data text-[9px] tracking-[0.3em] text-zinc-600 sm:flex-nowrap sm:justify-normal sm:gap-4">
-          <span className="shrink-0">CRIBBLE · PRIVATE BETA</span>
+          <span className="shrink-0">CRIBBLE · OPEN BETA</span>
           <span aria-hidden className="dash-leader-dots hidden sm:block" />
           <span className="shrink-0 text-zinc-500">CONSOLE V3 · {dateStamp}</span>
           <span aria-hidden className="dash-barcode h-3.5 w-20 shrink-0" />

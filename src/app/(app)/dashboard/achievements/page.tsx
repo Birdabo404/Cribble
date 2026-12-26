@@ -471,7 +471,7 @@ export default function AchievementsPage() {
         </main>
 
         <footer className="mt-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[10px] tracking-[0.3em] text-zinc-600">
-          <span>CRIBBLE · PRIVATE BETA</span>
+          <span>CRIBBLE · OPEN BETA</span>
           <span className="text-accent/60">SERVICE RECORD · {dateStamp}</span>
         </footer>
 

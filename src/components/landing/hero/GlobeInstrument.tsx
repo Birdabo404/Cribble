@@ -2,10 +2,9 @@
 
 // Landing hero globe instrument — the dithered WebGL Earth as a small live
 // readout in its own compartment, plus a one-line annotation. No
-// satellites, rings or glow: the hero's single ambient animation is the
-// WorldwideText rotator, and the globe's idle spin (already paused
-// offscreen and under reduced motion by Globe.tsx's own loop gates) is the
-// instrument doing its job.
+// satellites, rings or glow: the globe's idle spin (paused offscreen and
+// under reduced motion by Globe.tsx's own loop gates) is the instrument
+// doing its job, not decoration.
 //
 // On the full tier the pinned entry (hero/heroPin.ts) drifts this element
 // to the viewport center while the renderer's ortho zoom grows the planet
