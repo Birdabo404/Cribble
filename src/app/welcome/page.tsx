@@ -672,14 +672,11 @@ export default function WelcomePage() {
     if (idx > 0) goTo(steps[idx - 1])
   }, [steps, stage, goTo])
 
-  // Save, then whatever the chosen lane puts after the questionnaire —
-  // the extension wall, the agent link, or the dashboard directly. Saving
-  // first means onboarding is already persisted even if the user bails on
-  // a setup stage.
-  const submit = useCallback(async () => {
-    if (saving) return
-    setSaving(true)
-    if (!devMode) {
+  // Everything answered so far. Failures are swallowed on purpose — we'd
+  // rather land the user than block them on this write.
+  const saveAnswers = useCallback(
+    async (nextCountMode: CountMode | null) => {
+      if (devMode) return
       try {
         await fetch('/api/user/onboarding', {
           method: 'POST',
@@ -690,14 +687,25 @@ export default function WelcomePage() {
             goal,
             topTools,
             accountType: mode,
-            countMode,
+            countMode: nextCountMode,
             newsletter: false
           })
         })
       } catch {
-        // intentionally swallow — we'd rather land the user than block them
+        // see above
       }
-    }
+    },
+    [role, goal, topTools, mode, devMode]
+  )
+
+  // Save, then whatever the chosen lane puts after the questionnaire —
+  // the extension wall, the agent link, or the dashboard directly. Saving
+  // first means onboarding is already persisted even if the user bails on
+  // a setup stage.
+  const submit = useCallback(async () => {
+    if (saving) return
+    setSaving(true)
+    await saveAnswers(countMode)
     const next = steps[steps.indexOf('tools') + 1]
     if (next) {
       setSaving(false)
@@ -705,7 +713,7 @@ export default function WelcomePage() {
     } else {
       finish()
     }
-  }, [role, goal, topTools, mode, countMode, saving, devMode, steps, finish, goTo])
+  }, [countMode, saving, saveAnswers, steps, finish, goTo])
 
   // The team lane's CTA: save-first (accountType lands even if the buyer
   // bails at Dodo), then a plain browser navigation to the checkout
@@ -753,23 +761,7 @@ export default function WelcomePage() {
   // and the wizard doesn't replay on every future login. Fire-and-forget —
   // moving the user along matters more than the write.
   const skip = useCallback(() => {
-    if (!devMode) {
-      void fetch('/api/user/onboarding', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          role,
-          goal,
-          topTools,
-          accountType: mode,
-          countMode,
-          newsletter: false
-        })
-      }).catch(() => {
-        // intentionally swallow — we'd rather land the user than block them
-      })
-    }
+    void saveAnswers(countMode)
     const list = soloSteps(effectiveCountMode)
     const next = list[list.indexOf('tools') + 1]
     if (next) {
@@ -777,7 +769,7 @@ export default function WelcomePage() {
       return
     }
     finish()
-  }, [role, goal, topTools, mode, countMode, effectiveCountMode, devMode, goTo, finish])
+  }, [countMode, effectiveCountMode, saveAnswers, goTo, finish])
 
   const stepNumber = useMemo(() => {
     if (stage === 'intro') return null
@@ -798,6 +790,17 @@ export default function WelcomePage() {
     if (extensionNext) goTo(extensionNext)
     else finish()
   }, [extensionNext, goTo, finish])
+
+  // The way on from the extension stage where the extension can't install
+  // (phones, Safari). A browser-only account switches to tokens, since
+  // nothing else could ever count for it here; 'both' already has tokens.
+  const trackTokens = useCallback(() => {
+    if (effectiveCountMode !== 'both') {
+      setCountMode('tokens')
+      void saveAnswers('tokens')
+    }
+    goTo('agent')
+  }, [effectiveCountMode, saveAnswers, goTo])
 
   // Linked, not merely detected: a detected-but-unregistered extension
   // never syncs, and letting it through is how "onboarded" came to mean
@@ -915,7 +918,7 @@ export default function WelcomePage() {
               {stage === 'count' && (
                 <CountStage
                   step={stepNumber ?? 2}
-                  value={countMode}
+                  value={effectiveCountMode}
                   onChange={setCountMode}
                   onNext={advance}
                   onBack={back}
@@ -977,6 +980,8 @@ export default function WelcomePage() {
                   onProgress={patchExtensionProgress}
                   canEnter={canEnterFromExtension}
                   onDone={extensionDone}
+                  tokensAlreadyOn={effectiveCountMode === 'both'}
+                  onTrackTokens={trackTokens}
                   onReconnect={reconnect}
                   devPhaseOverride={devMode ? devExtensionPhase : null}
                   onDevPhaseOverride={devMode ? setDevExtensionPhase : undefined}
