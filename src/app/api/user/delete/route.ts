@@ -7,9 +7,9 @@ import { checkRateLimit, createRateLimitResponse, rateLimitConfigs } from '@/lib
 
 // GDPR Art. 17 (right to erasure) endpoint. Deletes the account and every
 // row of personal data tied to it, immediately and irreversibly. Optionally
-// also erases a waitlist signup: accounts are OAuth-only and never store an
-// email, so the waitlist entry can only be matched by the address the user
-// provides in the confirmation dialog.
+// also erases a waitlist signup. Only a Google account has an email, and it
+// may not be the one on the waitlist, so the entry is matched by the address
+// the user provides in the confirmation dialog.
 
 export const dynamic = 'force-dynamic'
 
@@ -157,6 +157,7 @@ export async function DELETE(request: NextRequest) {
       { table: 'follows', run: () => supabase.from('follows').delete().or(`follower_id.eq.${userId},followee_id.eq.${userId}`) },
       { table: 'user_scores', run: () => supabase.from('user_scores').delete().eq('user_id', userId) },
       { table: 'usage_sessions', run: () => supabase.from('usage_sessions').delete().eq('user_id', userId) },
+      { table: 'user_identities', run: () => supabase.from('user_identities').delete().eq('user_id', userId) },
       { table: 'user_sessions', run: () => supabase.from('user_sessions').delete().eq('user_id', userId) }
     ]
     for (const target of cascadeTargets) {

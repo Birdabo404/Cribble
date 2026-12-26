@@ -40,7 +40,7 @@ This repository is public so anyone can look behind cribble.dev and judge the pr
 
 ## Flight status.
 
-Open beta. Sign up with GitHub or X; an invite key is optional. Actively shipping.
+Open beta. Sign up with GitHub, Google or X; an invite key is optional. Actively shipping.
 
 `Next.js` · `TypeScript` · `Supabase` · `Chrome`
 

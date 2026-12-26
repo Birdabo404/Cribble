@@ -2,9 +2,9 @@
 
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import type { SignupIntent } from '@/lib/signupIntent'
-import { GithubIcon, Spinner, XIcon } from './icons'
+import { GithubIcon, GoogleIcon, Spinner, XIcon } from './icons'
 
-type Provider = 'github' | 'twitter'
+type Provider = 'github' | 'google' | 'twitter'
 
 const PROVIDERS: {
   id: Provider
@@ -16,6 +16,13 @@ const PROVIDERS: {
     id: 'github',
     label: 'GitHub',
     icon: <GithubIcon />,
+    className: 'bg-white text-black'
+  },
+  {
+    // As prominent as GitHub: Google's sign-in rules ask for no less.
+    id: 'google',
+    label: 'Google',
+    icon: <GoogleIcon />,
     className: 'bg-white text-black'
   },
   {
@@ -34,14 +41,16 @@ function startHref(provider: Provider, intent: SignupIntent | null, invite: stri
   return `/api/auth/${provider}${query ? `?${query}` : ''}`
 }
 
-/** The two OAuth entry points. Plain links, so they work from the first
- *  paint, before any script has loaded. */
+/** The OAuth entry points. Plain links, so they work from the first paint,
+ *  before any script has loaded. */
 export function ProviderLinks({
   intent = null,
-  invite
+  invite,
+  googleEnabled
 }: {
   intent?: SignupIntent | null
   invite: string | null
+  googleEnabled: boolean
 }) {
   const [opening, setOpening] = useState<Provider | null>(null)
 
@@ -65,7 +74,7 @@ export function ProviderLinks({
 
   return (
     <div className="grid gap-2.5">
-      {PROVIDERS.map(({ id, label, icon, className }) => (
+      {PROVIDERS.filter(({ id }) => id !== 'google' || googleEnabled).map(({ id, label, icon, className }) => (
         <a
           key={id}
           href={startHref(id, intent, invite)}

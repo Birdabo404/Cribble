@@ -143,7 +143,7 @@ export function PrivacySection() {
       <SettingsSection title="How Cribble handles your data">
         <SettingsRow
           label="Sign-in"
-          description="You sign in through X or GitHub OAuth. Cribble never sees a password and stores no email address. Signing out invalidates the session immediately."
+          description="You sign in through GitHub, Google or X. Cribble never sees a password, and stores your email address only if you use Google. Signing out invalidates the session immediately."
         />
         <SettingsRow
           label="Telemetry"

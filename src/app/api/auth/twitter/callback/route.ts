@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import crypto from 'crypto'
 import { resolveAppUrl, resolveTwitterRedirectUri } from '@/lib/appUrl'
+import { findAccount, recordIdentity } from '@/lib/auth/identities'
 import { ensureHouseEntitlements } from '@/lib/houseEntitlements'
 import { publicProfileCacheTag } from '@/lib/publicProfile'
 import { checkRateLimit, rateLimitConfigs } from '@/lib/rateLimit'
@@ -28,8 +29,8 @@ const supabase = createClient(
 )
 
 // X (Twitter) OAuth callback. Mirrors the GitHub callback: returning users
-// (matched on twitter_id) sign straight in. First-time signups are open;
-// a cribble_invite cookie still redeems staff keys and friend referrals.
+// sign straight in. First-time signups are open; a cribble_invite cookie
+// still redeems staff keys and friend referrals.
 export async function GET(request: NextRequest) {
   const appUrl = resolveAppUrl(request)
 
@@ -121,20 +122,20 @@ export async function GET(request: NextRequest) {
     const displayName = xUser.name || username
     const avatar = xUser.profile_image_url || ''
 
-    const { data: existingUser, error: lookupError } = await supabase
-      .from('users')
-      .select('*')
-      .eq('twitter_id', providerId)
-      .maybeSingle()
-    if (lookupError) {
+    const lookup = await findAccount(supabase, 'x', providerId)
+    if (lookup.status === 'failed') {
       // Not the same as "no account": reading an outage that way would tell
       // a returning user on a phone that they have to sign up.
-      console.error('Failed to look up X user:', lookupError)
       return NextResponse.redirect(`${appUrl}/login?error=twitter_user_lookup_failed`)
+    }
+    if (lookup.status === 'conflict') {
+      return NextResponse.redirect(`${appUrl}/login?error=twitter_account_conflict`)
     }
 
     let user
-    if (existingUser) {
+    if (lookup.status === 'found') {
+      const existingUser = lookup.user
+
       // Banned accounts stop at the door: no profile refresh, no session.
       // (Their live sessions were already destroyed when the ban landed.)
       if (existingUser.status === 'banned') {
@@ -157,7 +158,7 @@ export async function GET(request: NextRequest) {
           twitter_profile_image: avatar,
           last_login: new Date().toISOString()
         })
-        .eq('twitter_id', providerId)
+        .eq('id', existingUser.id)
         .select()
         .single()
       if (updateError) {
@@ -170,7 +171,7 @@ export async function GET(request: NextRequest) {
       // name and avatar — bust the cached public profile (old handle too,
       // when it changed) so the refreshed identity shows up right away.
       revalidateTag(publicProfileCacheTag(username))
-      const previousHandle = (existingUser.twitter_username as string | null) ?? ''
+      const previousHandle = existingUser.twitter_username ?? ''
       if (previousHandle && previousHandle.toLowerCase() !== username.toLowerCase()) {
         revalidateTag(publicProfileCacheTag(previousHandle))
       }
@@ -234,6 +235,12 @@ export async function GET(request: NextRequest) {
         await logSignupInviteRedemption(supabase, inviteCodeId, created.id)
       }
     }
+
+    await recordIdentity(supabase, {
+      userId: user.id,
+      provider: 'x',
+      providerUserId: providerId
+    })
 
     // House complimentary Pro / Team — never billed. Re-applies on every
     // login if Dodo, an admin action, or the tripwire knocked the row

@@ -4,6 +4,7 @@ import SpaceBackdrop from '@/components/SpaceBackdrop'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { LiquidMark } from '@/components/brand/LiquidMark'
 import { resolveShareOrigin } from '@/lib/appUrl'
+import { googleConfig } from '@/lib/auth/google'
 import { isMobileUserAgent } from '@/lib/mobileUserAgent'
 import { qrMatrix } from '@/lib/qrMatrix'
 import { linkableInvite, loginUrl } from '@/lib/signupIntent'
@@ -144,6 +145,7 @@ export default async function LoginPage({
         error={loginErrorMessage(readParam(params, 'error'))}
         prefill={prefill}
         handoffLink={{ url, invite, qr: qrMatrix(url) }}
+        googleEnabled={googleConfig() !== null}
       />
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 hidden items-center justify-between px-8 pb-6 font-mono text-[10px] tracking-[0.3em] text-zinc-600 sm:flex">

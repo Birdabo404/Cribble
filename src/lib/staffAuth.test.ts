@@ -24,11 +24,19 @@ vi.mock('@/lib/rateLimit', () => ({
   checkDistributedRateLimit: checkDistributedRateLimitMock
 }))
 
+// Hands back the selected columns only, so a role rule that reads one the
+// query left out gets the wrong answer here too.
 vi.mock('@/lib/supabaseServer', () => ({
   createServiceClient: () => ({
     from: () => ({
-      select: () => ({
-        eq: () => ({ single: usersSingleMock })
+      select: (columns: string) => ({
+        eq: () => ({
+          single: async () => {
+            const { data, error } = await usersSingleMock()
+            const selected = Object.entries(data).filter(([key]) => columns.split(', ').includes(key))
+            return { data: Object.fromEntries(selected), error }
+          }
+        })
       })
     })
   })
@@ -140,6 +148,13 @@ describe('isBreakglassOwner', () => {
     process.env.ADMIN_USERNAMES = 'boss'
     expect(isBreakglassOwner({ is_admin: true })).toBe(true)
     expect(isBreakglassOwner({ staff_role: 'moderator', twitter_username: 'boss' })).toBe(true)
+  })
+
+  it('ignores the allowlist for a Google account, whose owner typed the handle', () => {
+    process.env.ADMIN_USERNAMES = 'boss'
+    expect(isBreakglassOwner({ twitter_id: '1', twitter_username: 'boss' })).toBe(true)
+    expect(isBreakglassOwner({ twitter_id: 'google:1', twitter_username: 'boss' })).toBe(false)
+    expect(isBreakglassOwner({ twitter_id: 'google:1', is_admin: true })).toBe(true)
   })
 
   it('is false for a plain moderator or regular user', () => {
@@ -256,6 +271,24 @@ describe('getStaffUser', () => {
     })
     const result = await getStaffUser(request(), 'staff.manage')
     expect(result).toEqual({ ok: true, staff: { userId: 1, username: 'boss', role: 'owner' } })
+  })
+
+  it('403s a Google account with an allowlisted handle', async () => {
+    process.env.ADMIN_USERNAMES = 'boss'
+    getSessionUserIdMock.mockResolvedValue({ ok: true, userId: 5 })
+    usersSingleMock.mockResolvedValue({
+      data: {
+        id: 5,
+        twitter_id: 'google:1',
+        twitter_username: 'boss',
+        staff_role: null,
+        is_admin: false,
+        status: 'active'
+      },
+      error: null
+    })
+    const result = await getStaffUser(request())
+    expect(result).toEqual({ ok: false, status: 403, error: 'Forbidden' })
   })
 
   it('enforces the distributed per-staff limit after authorization', async () => {

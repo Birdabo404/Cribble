@@ -1,66 +1,16 @@
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// ── Mock plumbing ─────────────────────────────────────────────────────────
 // Both callbacks build their client at module load (GitHub through
-// createServiceClient, X through supabase-js), so one recording fake backs
-// both. It models only the queries the routes issue and logs every write:
-// what these tests pin is which rows a callback does and doesn't create.
-
-interface Write {
-  table: string
-  op: 'insert' | 'update'
-  values: Record<string, unknown>
-}
-
-const { db, fakeClient } = vi.hoisted(() => {
-  const db = {
-    existingUser: null as Record<string, unknown> | null,
-    lookupError: null as { message: string } | null,
-    redeem: { data: null as number | null, error: null as { message: string } | null },
-    redeemed: [] as string[],
-    writes: [] as Write[]
-  }
-
-  const resultFor = (table: string, write: Write | null) => {
-    if (table !== 'users') return { data: null, error: null }
-    if (write?.op === 'insert') return { data: { id: 501, ...write.values }, error: null }
-    if (write?.op === 'update') return { data: { ...db.existingUser, ...write.values }, error: null }
-    if (db.lookupError) return { data: null, error: db.lookupError }
-    return { data: db.existingUser, error: null }
-  }
-
-  const fakeClient = {
-    from(table: string) {
-      let write: Write | null = null
-      const record = (op: Write['op']) => (values: Record<string, unknown>) => {
-        write = { table, op, values }
-        db.writes.push(write)
-        return builder
-      }
-      const settle = () => Promise.resolve(resultFor(table, write))
-      const builder = {
-        select: () => builder,
-        eq: () => builder,
-        insert: record('insert'),
-        update: record('update'),
-        single: settle,
-        maybeSingle: settle,
-        then: (resolve: (value: unknown) => unknown) => settle().then(resolve)
-      }
-      return builder
-    },
-    async rpc(_name: string, args: { p_code: string }) {
-      db.redeemed.push(args.p_code)
-      return db.redeem
-    }
-  }
-
-  return { db, fakeClient }
+// createServiceClient, X through supabase-js), so one in-memory database
+// backs both. What these tests pin is which rows a callback leaves behind.
+const { db } = await vi.hoisted(async () => {
+  const { createMemoryDb } = await import('@/lib/auth/__fixtures__/memoryDb')
+  return { db: createMemoryDb() }
 })
 
-vi.mock('@/lib/supabaseServer', () => ({ createServiceClient: () => fakeClient }))
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => fakeClient }))
+vi.mock('@/lib/supabaseServer', () => ({ createServiceClient: () => db.client }))
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => db.client }))
 vi.mock('next/cache', () => ({
   revalidateTag: vi.fn(),
   unstable_cache: (fn: unknown) => fn
@@ -80,22 +30,33 @@ const IPHONE =
 const MAC =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
 
+const GITHUB_AVATAR = 'https://avatars.githubusercontent.com/u/77?v=4'
+const X_AVATAR = 'https://pbs.twimg.com/profile_images/1/a_normal.jpg'
+
+// Both sign in as id 77: the providers number accounts from the same range.
 const PROVIDERS = [
   {
     provider: 'github',
+    identity: 'github',
     callback: githubCallback,
     oauthCookies: { github_oauth_state: 'state-1' },
-    profile: { id: 77, login: 'ada', name: 'Ada', avatar_url: '' }
+    profile: { id: 77, login: 'ada', name: 'Ada', avatar_url: GITHUB_AVATAR },
+    avatar: GITHUB_AVATAR,
+    otherAvatar: X_AVATAR
   },
   {
     provider: 'twitter',
+    identity: 'x',
     callback: twitterCallback,
     oauthCookies: { twitter_oauth_state: 'state-1', twitter_code_verifier: 'verifier' },
-    profile: { data: { id: '77', username: 'ada', name: 'Ada' } }
+    profile: { data: { id: '77', username: 'ada', name: 'Ada', profile_image_url: X_AVATAR } },
+    avatar: X_AVATAR,
+    otherAvatar: GITHUB_AVATAR
   }
 ] as const
 
-describe.each(PROVIDERS)('$provider callback', ({ provider, callback, oauthCookies, profile }) => {
+describe.each(PROVIDERS)('$provider callback', (setup) => {
+  const { provider, identity, callback, oauthCookies, profile, avatar, otherAvatar } = setup
   const run = async (ua: string, cookies: Record<string, string> = {}) => {
     const jar = { ...oauthCookies, ...cookies }
     const response = await callback(
@@ -115,13 +76,19 @@ describe.each(PROVIDERS)('$provider callback', ({ provider, callback, oauthCooki
   const inserts = (table: string) =>
     db.writes.filter((write) => write.table === table && write.op === 'insert')
 
+  const account = (values: Record<string, unknown> = {}) => ({
+    id: 9,
+    twitter_id: '77',
+    twitter_username: 'old-handle',
+    twitter_profile_image: avatar,
+    status: 'active',
+    ...values
+  })
+
   beforeEach(() => {
-    db.existingUser = null
-    db.lookupError = null
-    db.redeem = { data: null, error: null }
-    db.redeemed = []
-    db.writes = []
+    db.reset()
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) =>
@@ -136,7 +103,7 @@ describe.each(PROVIDERS)('$provider callback', ({ provider, callback, oauthCooki
   })
 
   it('signs an existing user in on a phone', async () => {
-    db.existingUser = { id: 9, twitter_id: '77', twitter_username: 'ada', status: 'active' }
+    db.tables.users = [account()]
     const { response, path } = await run(IPHONE, { cribble_signup_intent: 'existing' })
 
     expect(path).toBe('/welcome')
@@ -204,11 +171,89 @@ describe.each(PROVIDERS)('$provider callback', ({ provider, callback, oauthCooki
     expect(response.cookies.get('cribble_invite')?.value).toBe('')
   })
 
-  it('reports a failed lookup instead of treating the user as new', async () => {
-    db.lookupError = { message: 'timeout' }
-    const { path } = await run(IPHONE)
+  it.each(['user_identities', 'users'])(
+    'reports a failed %s lookup instead of treating the user as new',
+    async (table) => {
+      db.failReads.add(table)
+      const { response, path } = await run(MAC)
 
-    expect(path).toBe(`/login?error=${provider}_user_lookup_failed`)
+      expect(path).toBe(`/login?error=${provider}_user_lookup_failed`)
+      expect(db.writes).toEqual([])
+      expect(response.cookies.get('cribble_session')).toBeUndefined()
+    }
+  )
+
+  it('records the identity behind a new account, whose twitter_id stays raw', async () => {
+    await run(MAC)
+
+    expect(db.tables.users).toHaveLength(1)
+    expect(db.tables.users[0]).toMatchObject({ id: 501, twitter_id: '77' })
+    expect(db.tables.user_identities).toHaveLength(1)
+    expect(db.tables.user_identities[0]).toMatchObject({
+      user_id: 501,
+      provider: identity,
+      provider_user_id: '77'
+    })
+  })
+
+  it('gives an account from before user_identities its row on the next login', async () => {
+    db.tables.users = [account()]
+    const { path } = await run(MAC)
+
+    expect(path).toBe('/welcome')
+    expect(db.tables.users).toHaveLength(1)
+    expect(db.tables.users[0]).toMatchObject({ id: 9, twitter_id: '77', twitter_username: 'ada' })
+    expect(db.tables.user_identities).toMatchObject([
+      { user_id: 9, provider: identity, provider_user_id: '77' }
+    ])
+  })
+
+  it('goes by the identity, not by whoever holds the id in twitter_id', async () => {
+    db.tables.users = [
+      account({ id: 9, twitter_id: '5' }),
+      account({ id: 10, twitter_username: 'bystander', twitter_profile_image: otherAvatar })
+    ]
+    db.tables.user_identities = [
+      { user_id: 9, provider: identity, provider_user_id: '77', last_login_at: '2020-01-01' }
+    ]
+    const { path } = await run(MAC)
+
+    expect(path).toBe('/welcome')
+    expect(db.tables.users).toMatchObject([
+      { id: 9, twitter_username: 'ada' },
+      { id: 10, twitter_username: 'bystander', twitter_profile_image: otherAvatar }
+    ])
+    expect(db.tables.user_sessions).toMatchObject([{ user_id: 9 }])
+    expect(db.tables.user_identities).toHaveLength(1)
+    expect(db.tables.user_identities[0].last_login_at).not.toBe('2020-01-01')
+  })
+
+  it('refuses to open an account the other provider made under the same id', async () => {
+    const theirs = account({ twitter_username: 'grace', twitter_profile_image: otherAvatar })
+    db.tables.users = [theirs]
+    const { response, path } = await run(MAC)
+
+    expect(path).toBe(`/login?error=${provider}_account_conflict`)
+    expect(db.tables.users).toEqual([theirs])
     expect(db.writes).toEqual([])
+    expect(response.cookies.get('cribble_session')).toBeUndefined()
+    expect(console.warn).toHaveBeenCalledOnce()
+  })
+
+  it('writes nothing for a banned account', async () => {
+    db.tables.users = [account({ status: 'banned' })]
+    const { path } = await run(MAC)
+
+    expect(path).toBe('/login?error=account_banned')
+    expect(db.writes).toEqual([])
+  })
+
+  it('still signs in when the identity cannot be written', async () => {
+    db.tables.users = [account()]
+    db.failWrites.add('user_identities')
+    const { response, path } = await run(MAC)
+
+    expect(path).toBe('/welcome')
+    expect(response.cookies.get('cribble_session')?.value).toBeTruthy()
   })
 })

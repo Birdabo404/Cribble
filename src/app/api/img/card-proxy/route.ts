@@ -19,7 +19,8 @@ const ALLOWED_HOSTS = new Set([
   'pbs.twimg.com', // stored X avatars/banners
   'abs.twimg.com', // X default avatars
   'unavatar.io', // live-avatar refresh hop (lib/avatarRefresh)
-  'avatars.githubusercontent.com' // GitHub sign-ins
+  'avatars.githubusercontent.com', // GitHub sign-ins
+  'lh3.googleusercontent.com' // Google sign-ins
 ])
 // Supabase storage (user-uploaded assets) — host derives from the env
 // project URL, so it can't be hardcoded; skip silently when unset.

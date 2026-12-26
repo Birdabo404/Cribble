@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 }
 
 const CONTACT_EMAIL = 'Birdabo@Cribble.dev'
-const LAST_UPDATED = 'August 24, 2026'
+const LAST_UPDATED = 'December 26, 2026'
 
 export default function PrivacyPage() {
   return (
@@ -87,11 +87,12 @@ export default function PrivacyPage() {
 
           <Section index={3} title="What your account stores">
             <p>
-              Signing in to cribble.dev uses OAuth through GitHub or X. We
-              never see your password. Your account stores:
+              Signing in to cribble.dev uses OAuth through GitHub, Google, or
+              X. We never see your password. Your account stores:
             </p>
             <ul className="mt-5 space-y-3">
-              <CollectedItem text="Your OAuth identity: username, display name, and avatar from GitHub or X" />
+              <CollectedItem text="Your username, display name, and avatar. GitHub and X supply all three; with Google, you choose the first two" />
+              <CollectedItem text="If you sign in with Google: your email address, which stays private, your Google Workspace domain if you have one, and whether the address belongs to a school" />
               <CollectedItem text="Profile details you choose to add (role, goals, preferred tools)" />
               <CollectedItem text="Usage stats derived from extension data: scores, streaks, and ranks" />
               <CollectedItem text="Records linking your browser extension to your account" />
@@ -164,8 +165,8 @@ export default function PrivacyPage() {
             <p>
               Your data is retained while your account is active. You can
               delete your account at any time from the in-app settings; this
-              permanently removes your usage events, daily metrics, scores,
-              linked devices, notifications, and sessions.
+              permanently removes your sign-in details, usage events, daily
+              metrics, scores, linked devices, notifications, and sessions.
             </p>
             <p className="mt-4">
               One carve-out: anonymized aggregates already computed under

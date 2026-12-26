@@ -41,7 +41,7 @@ export async function GET(
     const { data: user, error } = await supabase
       .from('users')
       .select(
-        `id, twitter_username, twitter_name, twitter_profile_image, status,
+        `id, twitter_id, twitter_username, twitter_name, twitter_profile_image, status,
          subscription_tier, user_type, staff_role, is_admin, admin_notes,
          team_review_status, team_approved_at,
          metadata, created_at, last_login, last_extension_sync, onboarded_at,
