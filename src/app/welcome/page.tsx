@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
@@ -21,6 +21,7 @@ import { dismissMobileNotice } from '@/lib/mobileExtensionNotice'
 import { isPhoneOrTablet } from '@/lib/mobileUserAgent'
 import type { BillingTerm } from '@/lib/planTerms'
 import { useExtensionDetection } from '@/hooks/useExtensionDetection'
+import { StatusLine } from '@/components/ui/controls'
 import { AGENT_PHASES, AgentLinkStage, type AgentPhase } from '@/components/welcome/AgentLinkStage'
 import { CountStage } from '@/components/welcome/CountStage'
 import { DevPanel } from '@/components/welcome/DevPanel'
@@ -69,6 +70,9 @@ import {
 // extension step, and that lane behaves exactly as it did before the step
 // existed.
 const EXTENSION_STEP_ENABLED = isExtensionInstallEnabled()
+
+// Before paint in the browser; the server has no layout phase and would warn.
+const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 // ?next= comes from the ExtensionGate bounce and restores where the user
 // was headed once the gate passes. Only same-origin paths may ride it:
@@ -221,6 +225,7 @@ export default function WelcomePage() {
   // True when the saved snapshot was written by the extension stage right
   // before it reloaded: both intro timers then skip the brand moment.
   const fastResumeRef = useRef(false)
+  const [reconnecting, setReconnecting] = useState(false)
   // When the intro was first painted — the safety timer below measures its
   // remaining minimum against this.
   const introStartedAtRef = useRef(Date.now())
@@ -337,13 +342,18 @@ export default function WelcomePage() {
     }
   }, [stage])
 
+  // Read once, before the intro timers below are armed (effect order), and
+  // before paint, so the reload doesn't replay the greeting.
+  useClientLayoutEffect(() => {
+    fastResumeRef.current = loadWelcomeProgress()?.fastResume === true
+    setReconnecting(fastResumeRef.current)
+  }, [])
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     devRequestedRef.current = params.has('dev')
     nextPathRef.current = sanitizeNextPath(params.get('next'))
     tokenSetupRef.current = readTokenSetupRequest(params)
-    // Read once, before the intro timers below are armed (effect order).
-    fastResumeRef.current = loadWelcomeProgress()?.fastResume === true
     setCapableBrowser(isExtensionCapableBrowser())
     setOnPhone(isPhoneOrTablet())
     setBrowserFamily(currentExtensionBrowserFamily())
@@ -807,7 +817,7 @@ export default function WelcomePage() {
       )}
 
       {stage === 'intro' ? (
-        <IntroStage />
+        <IntroStage reconnecting={reconnecting} />
       ) : (
         <div className="mx-auto max-w-[1024px] px-5 sm:px-6">
           <TopBar onSkip={stage === 'extension' || stage === 'agent' ? null : skip} />
@@ -965,15 +975,23 @@ function TopBar({
 }
 
 /** The brand moment that covers the status fetch. */
-function IntroStage() {
+function IntroStage({ reconnecting }: { reconnecting: boolean }) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-5 pb-16">
-      <span className="ui-rise flex">
-        <LiquidMark size={72} title="Cribble" />
-      </span>
-      <h1 className="ui-rise ui-title mt-6" style={{ ['--ui-delay' as string]: '90ms' }}>
-        Welcome to Cribble
-      </h1>
+      {reconnecting ? (
+        <div className="ui-rise" style={{ ['--ui-delay' as string]: '300ms' }}>
+          <StatusLine kind="waiting" title="Connecting to the extension" />
+        </div>
+      ) : (
+        <>
+          <span className="ui-rise flex" style={{ ['--ui-delay' as string]: '120ms' }}>
+            <LiquidMark size={72} title="Cribble" />
+          </span>
+          <h1 className="ui-rise ui-title mt-6" style={{ ['--ui-delay' as string]: '210ms' }}>
+            Welcome to Cribble
+          </h1>
+        </>
+      )}
     </main>
   )
 }
