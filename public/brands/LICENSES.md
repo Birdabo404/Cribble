@@ -48,6 +48,16 @@ Modifications: none, except `edge.svg`, which drops the obsolete
 | `gemini-cli.svg` | `icons/geminicli-color.svg` | `c2f54ebaa4c3b9191c6a07f7b0c66bc78e4abe486003dc564469cf650672663e` |
 | `kiro.svg` | `icons/kiro-color.svg` | `4eae4d6e818da7342c32c7d443ab7c97b93c544db9af379d5b5bf7f0a3127d66` |
 
+## From Google
+
+- `google.png` — the mark on the "Continue with Google" button, rendered by
+  `src/app/login/icons.tsx`. Used under Google's sign-in branding guidelines
+  (https://developers.google.com/identity/branding-guidelines), which allow it
+  only in its own colours.
+  - Source: https://developers.google.com/static/identity/images/g-logo.png
+  - SHA-256 (upstream file): `d1ce9c2af0b10a7333abc99bc706f9a6a199e5b65bf3e3009624f076b8638e6a`
+  - Modifications: resized from 200x204 onto a transparent 96x96 canvas.
+
 ## Marks without files here
 
 ChatGPT, Cursor, GitHub Copilot, Windsurf and v0 are published in black or

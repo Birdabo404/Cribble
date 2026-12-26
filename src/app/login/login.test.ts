@@ -23,6 +23,7 @@ describe('loginErrorMessage', () => {
   it('falls back to a provider message for OAuth errors without their own copy', () => {
     expect(loginErrorMessage('github_user_lookup_failed')).toMatch(/^GitHub sign-in failed/)
     expect(loginErrorMessage('twitter_token_failed')).toMatch(/^X sign-in failed/)
+    expect(loginErrorMessage('google_token_failed')).toMatch(/^Google sign-in failed/)
   })
 
   it('does not tell someone to retry a login that will always be refused', () => {

@@ -59,6 +59,14 @@ export const ArrowLeftIcon = () => (
   </Stroke>
 )
 
+/** Google allows only this version of its mark: the gradient one, in colour. */
+export function GoogleIcon() {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- a small static mark; next/image has nothing to optimise
+    <img src="/brands/google.png" alt="" width={18} height={18} className="h-[18px] w-[18px]" />
+  )
+}
+
 export function GithubIcon() {
   return (
     <svg className="h-[18px] w-[18px]" viewBox="0 0 16 16" fill="currentColor" aria-hidden>

@@ -21,6 +21,8 @@ export interface LoginPanelProps {
   error: string | null
   prefill: InvitePrefill | null
   handoffLink: HandoffLink
+  /** Off until the deployment has Google credentials. */
+  googleEnabled: boolean
 }
 
 export function LoginPanel({
@@ -29,7 +31,8 @@ export function LoginPanel({
   returnedFromSignup,
   error,
   prefill,
-  handoffLink
+  handoffLink,
+  googleEnabled
 }: LoginPanelProps) {
   const [handoff, setHandoff] = useState(mobile)
   // Travels even before the key has been checked: the callback ignores a bad
@@ -53,6 +56,7 @@ export function LoginPanel({
         inviteField={inviteField}
         returnedFromSignup={returnedFromSignup}
         error={error}
+        googleEnabled={googleEnabled}
       />
     )
   }
@@ -64,11 +68,11 @@ export function LoginPanel({
           join the <Emph>grind</Emph>.
         </>
       }
-      lede="Sign in with GitHub or X. If you're new, that creates your account."
+      lede="Pick how you sign in. If you're new, that creates your account."
     >
       <div className="p-5 sm:p-6">
         {error && <Notice tone="error">{error}</Notice>}
-        <ProviderLinks invite={invite} />
+        <ProviderLinks invite={invite} googleEnabled={googleEnabled} />
       </div>
       {inviteField}
     </LoginFrame>

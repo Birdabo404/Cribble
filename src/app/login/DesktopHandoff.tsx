@@ -38,7 +38,8 @@ export function DesktopHandoff({
   invite,
   inviteField,
   returnedFromSignup,
-  error
+  error,
+  googleEnabled
 }: {
   view: PhoneView
   link: HandoffLink
@@ -47,6 +48,7 @@ export function DesktopHandoff({
   inviteField: ReactNode
   returnedFromSignup: boolean
   error: string | null
+  googleEnabled: boolean
 }) {
   // Switching views removes the link that was tapped, and focus with it.
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -108,7 +110,7 @@ export function DesktopHandoff({
         >
           <div className="p-5">
             {errorNotice}
-            <ProviderLinks intent="existing" invite={invite} />
+            <ProviderLinks intent="existing" invite={invite} googleEnabled={googleEnabled} />
           </div>
           <BackLink invite={link.invite} />
         </LoginFrame>
@@ -126,7 +128,7 @@ export function DesktopHandoff({
         >
           <div className="p-5">
             {errorNotice}
-            <ProviderLinks intent="tokens_only" invite={invite} />
+            <ProviderLinks intent="tokens_only" invite={invite} googleEnabled={googleEnabled} />
           </div>
           {inviteField}
           <BackLink invite={link.invite} />
