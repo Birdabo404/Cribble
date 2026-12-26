@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { parseCountMode } from '@/lib/countMode'
 import { grantBetaTesterPlate } from '@/lib/entitlementGrant'
 import { readFirstSignal } from '@/lib/firstSignal'
+import { parseOnboardingTools } from '@/lib/onboardingTools'
 import { isRoleId } from '@/lib/roles'
 import { createServiceClient } from '@/lib/supabaseServer'
 import { getSessionUserId } from '@/lib/sessionAuth'
@@ -20,26 +21,6 @@ const GOALS = [
 ] as const
 type Goal = (typeof GOALS)[number]
 
-const TOOLS = [
-  'chatgpt',
-  'claude',
-  'gemini',
-  'grok',
-  'perplexity',
-  'deepseek',
-  'cursor',
-  'claude-code',
-  'codex',
-  'copilot',
-  'windsurf',
-  'v0',
-  'lovable',
-  'bolt',
-  'replit',
-  'midjourney',
-  'other'
-] as const
-
 // "team" is an early-access flag for company accounts — the user still
 // tracks solo for now, but we record the intent for when team boards ship.
 const ACCOUNT_TYPES = ['solo', 'team'] as const
@@ -48,7 +29,7 @@ type AccountType = (typeof ACCOUNT_TYPES)[number]
 interface OnboardingPayload {
   role?: string | null
   goal?: Goal | null
-  topTools?: string[]
+  topTools?: unknown
   accountType?: AccountType | null
   countMode?: string | null
   referralSource?: string | null
@@ -124,12 +105,7 @@ export async function POST(req: NextRequest) {
       ? (body.goal as Goal)
       : null
 
-  const topTools = Array.isArray(body.topTools)
-    ? body.topTools
-        .filter((t): t is string => typeof t === 'string')
-        .filter((t) => (TOOLS as readonly string[]).includes(t))
-        .slice(0, 8)
-    : []
+  const topTools = parseOnboardingTools(body.topTools)
 
   const accountType: AccountType =
     body.accountType &&

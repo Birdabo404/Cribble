@@ -15,7 +15,8 @@ const { state, rpcMock, sessionMock, supabaseMock } = vi.hoisted(() => {
     score: null as ScoreFixture | null,
     scoreError: null as { message: string } | null,
     board: [] as { user_id: number; rank: number }[],
-    boardError: null as { message: string } | null
+    boardError: null as { message: string } | null,
+    saved: null as { metadata: Record<string, unknown> } | null
   }
   const rpcMock = vi.fn(() => ({
     select: async () =>
@@ -27,6 +28,10 @@ const { state, rpcMock, sessionMock, supabaseMock } = vi.hoisted(() => {
     const builder = {
       select: () => builder,
       eq: () => builder,
+      update: (values: { metadata: Record<string, unknown> }) => {
+        state.saved = values
+        return builder
+      },
       single: async () =>
         state.user && table === 'users'
           ? { data: state.user, error: null }
@@ -45,7 +50,7 @@ vi.mock('@/lib/supabaseServer', () => ({ createServiceClient: () => supabaseMock
 vi.mock('@/lib/sessionAuth', () => ({ getSessionUserId: sessionMock }))
 vi.mock('@/lib/entitlementGrant', () => ({ grantBetaTesterPlate: vi.fn() }))
 
-import { GET } from './route'
+import { GET, POST } from './route'
 
 async function getStatus(query = '') {
   const response = await GET(
@@ -77,6 +82,7 @@ beforeEach(() => {
   state.scoreError = null
   state.board = []
   state.boardError = null
+  state.saved = null
   rpcMock.mockClear()
   sessionMock.mockResolvedValue({ ok: true, userId: USER_ID })
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -161,6 +167,19 @@ describe('GET /api/user/onboarding — first signal', () => {
     expect(status).toBe(200)
     expect(body.onboarded).toBe(true)
     expect(body.firstSignal).toEqual({ verified: null, points: 0, standing: null })
+  })
+})
+
+describe('POST /api/user/onboarding — tools', () => {
+  it('saves the picks the page offers and nothing else', async () => {
+    const response = await POST(
+      new NextRequest('https://cribble.dev/api/user/onboarding', {
+        method: 'POST',
+        body: JSON.stringify({ topTools: ['t3-code', 'hermes', 'not-a-tool', 't3-code'] })
+      })
+    )
+    expect(response.status).toBe(200)
+    expect(state.saved?.metadata.top_tools).toEqual(['t3-code', 'hermes'])
   })
 })
 
