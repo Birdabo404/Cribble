@@ -1,12 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { REFERRAL_CAP, REFERRAL_POINTS } from '@/lib/referralConfig'
 import {
   capPercent,
   displayLink,
   inviteText,
+  isCapReached,
   isReferralData,
-  REFERRAL_CAP,
-  REFERRAL_POINTS,
   referralPhase,
+  seasonCapLabel,
   type ReferralData,
   type ReferralPhase
 } from './ReferralPlate'
@@ -19,7 +22,7 @@ import {
 const data: ReferralData = {
   code: 'ACE-01',
   link: 'https://cribble.dev/join/ACE-01',
-  stats: { joined: 3, rewarded: 2, pointsEarned: 3_000, capRemaining: 8 }
+  stats: { joined: 3, rewarded: 2, pointsEarned: 3_200, capRemaining: 23 }
 }
 
 describe('referralPhase', () => {
@@ -34,8 +37,9 @@ describe('referralPhase', () => {
 })
 
 describe('isReferralData', () => {
-  it('accepts the route payload', () => {
+  it('accepts the route payload, with or without the season fields', () => {
     expect(isReferralData(data)).toBe(true)
+    expect(isReferralData({ ...data, pointsPerRecruit: 1_600, cap: 25, season: null })).toBe(true)
   })
 
   it.each<[string, unknown]>([
@@ -45,7 +49,7 @@ describe('isReferralData', () => {
     ['no code', { link: data.link, stats: data.stats }],
     ['no stats', { code: 'ACE-01', link: data.link }],
     ['stats not an object', { ...data, stats: 4 }],
-    ['a numeral missing', { ...data, stats: { joined: 3, rewarded: 2, pointsEarned: 3_000 } }],
+    ['a numeral missing', { ...data, stats: { joined: 3, rewarded: 2, pointsEarned: 3_200 } }],
     ['a numeral as a string', { ...data, stats: { ...data.stats, joined: '3' } }]
   ])('rejects %s', (_, d) => {
     expect(isReferralData(d)).toBe(false)
@@ -66,8 +70,9 @@ describe('displayLink', () => {
 describe('capPercent', () => {
   it('maps rewarded recruits onto the cap', () => {
     expect(capPercent(0)).toBe(0)
-    expect(capPercent(REFERRAL_CAP / 2)).toBe(50)
+    expect(capPercent(10)).toBe(40)
     expect(capPercent(REFERRAL_CAP)).toBe(100)
+    expect(capPercent(10, 20)).toBe(50)
   })
 
   it('clamps past the cap and below zero', () => {
@@ -76,10 +81,40 @@ describe('capPercent', () => {
   })
 })
 
+describe('seasonCapLabel', () => {
+  it('names the live season and drops the number otherwise', () => {
+    expect(seasonCapLabel({ number: 1, name: 'SEASON 01', phase: 'active' })).toBe('SEASON 1 CAP')
+    expect(seasonCapLabel({ number: 1, name: 'SEASON 01', phase: 'intermission' })).toBe('SEASON CAP')
+    expect(seasonCapLabel(null)).toBe('SEASON CAP')
+    expect(seasonCapLabel(undefined)).toBe('SEASON CAP')
+  })
+})
+
+describe('isCapReached', () => {
+  const withRewarded = (rewarded: number, cap?: number): ReferralData => ({
+    ...data,
+    stats: { ...data.stats, rewarded },
+    cap
+  })
+
+  it('turns on at the cap, using the one the route sent', () => {
+    expect(isCapReached(null)).toBe(false)
+    expect(isCapReached(withRewarded(24))).toBe(false)
+    expect(isCapReached(withRewarded(25))).toBe(true)
+    expect(isCapReached(withRewarded(25, 30))).toBe(false)
+  })
+})
+
 describe('reward copy', () => {
-  it('keeps the +1,500 / first-10 mechanics', () => {
-    expect(REFERRAL_POINTS).toBe(1_500)
-    expect(REFERRAL_CAP).toBe(10)
+  it('pays 1,600 for up to 25 recruits, 40,000 a season', () => {
+    expect(REFERRAL_POINTS).toBe(1_600)
+    expect(REFERRAL_CAP).toBe(25)
+    expect(REFERRAL_POINTS * REFERRAL_CAP).toBe(40_000)
+  })
+
+  it('has no em-dashes', () => {
+    const source = readFileSync(join(process.cwd(), 'src/components/profile/ReferralPlate.tsx'), 'utf8')
+    expect(source).not.toContain('\u2014')
   })
 
   it('posts the link itself, on its own line, in the X intent', () => {

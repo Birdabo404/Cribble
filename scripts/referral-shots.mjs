@@ -36,7 +36,10 @@ const BROWSER = '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'
 const MOCK_BODY = JSON.stringify({
   code: 'CRIB-K4M2-X9P3',
   link: `${BASE}/join/CRIB-K4M2-X9P3`,
-  stats: { joined: 7, rewarded: 4, pointsEarned: 6000, capRemaining: 6 }
+  stats: { joined: 7, rewarded: 4, pointsEarned: 6400, capRemaining: 21 },
+  pointsPerRecruit: 1600,
+  cap: 25,
+  season: { number: 1, name: 'SEASON 01', phase: 'active' }
 })
 
 fs.mkdirSync(OUT, { recursive: true })
