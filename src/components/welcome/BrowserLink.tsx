@@ -1,8 +1,9 @@
 'use client'
 
 // The picture of INSTALL and LINK: this browser on the left, Cribble on the
-// right, and the line between them. Dashed until the extension is here, a
-// dot running along it while the device registers, solid once it is linked.
+// right, and the line between them. Dashed until the extension is here, with
+// a slow pulse now and then reaching for the empty slot; a dot running along
+// it while the device registers, solid once it is linked.
 import { useRef } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
@@ -26,6 +27,13 @@ const PASS_S = 0.5
  *  that takes 80ms still reads as something that happened. */
 export const LINK_ROUND_TRIP_MS = PASS_S * 2 * 1_000
 
+/** The waiting mark's opacity, at rest (its `opacity-40`) and lifted. */
+const MARK_REST = 0.4
+const MARK_LIFTED = 0.65
+const PULSE_S = 1.5
+/** When the pulse's leading edge touches the slot, which then answers. */
+const ARRIVAL_S = 0.94
+
 const DESCRIPTION: Record<BrowserLinkState, string> = {
   idle: 'The extension is not in this browser yet',
   linking: 'This browser is linking to Cribble',
@@ -42,6 +50,24 @@ export function BrowserLink({ browser, state }: { browser: BrandId; state: Brows
   useGSAP(
     () => {
       if (welcomeMotionReduced()) return
+      if (state === 'idle') {
+        // The pulse is a soft-edged window sliding over accent dashes that
+        // counter-slide by the same amount, so they stay registered with the
+        // grey ones and light up in place. xPercent 0 is its leading edge at
+        // the slot; at either end of the run nothing is lit.
+        const travel = { duration: PULSE_S, ease: 'sine.inOut' }
+        const lift = { duration: 0.5, ease: CRIBBLE_EASE }
+        const settle = { duration: 0.9, ease: 'sine.inOut' }
+        const breath = gsap
+          .timeline({ repeat: -1, repeatDelay: 0.6, delay: 0.6 })
+          .fromTo('.link-pulse', { xPercent: -100, autoAlpha: 1 }, { xPercent: 45, ...travel }, 0)
+          .fromTo('.link-pulse-dashes', { xPercent: 100 }, { xPercent: -45, ...travel }, 0)
+          .to('.link-slot-ring', { opacity: 0.4, ...lift }, ARRIVAL_S)
+          .to('.link-mark', { opacity: MARK_LIFTED, scale: 1.04, ...lift }, ARRIVAL_S)
+          .to('.link-slot-ring', { opacity: 0, ...settle })
+          .to('.link-mark', { opacity: MARK_REST, scale: 1, ...settle }, '<')
+        return parkOnHidden(breath)
+      }
       if (state === 'linking') {
         gsap.from('.link-cribble', { scale: 0.92, duration: 0.5, ease: CRIBBLE_SPRING })
         const run = gsap.fromTo(
@@ -76,6 +102,13 @@ export function BrowserLink({ browser, state }: { browser: BrandId; state: Brows
         ) : (
           <span className="w-full border-t border-dashed border-ui-line-strong" />
         )}
+        {state === 'idle' && (
+          <span className="link-pulse invisible absolute inset-0 overflow-hidden [mask-image:linear-gradient(to_right,transparent_55%,black_94%,transparent)]">
+            <span className="link-pulse-dashes flex h-full items-center">
+              <span className="w-full border-t border-dashed border-ui-accent" />
+            </span>
+          </span>
+        )}
         {state === 'linking' && (
           // A full-width layer moved by its own width, so the dot runs end to
           // end at any size.
@@ -97,11 +130,15 @@ export function BrowserLink({ browser, state }: { browser: BrandId; state: Brows
       </span>
 
       <span
-        className={`link-cribble flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl border ${
+        className={`link-cribble relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl border ${
           installed ? 'border-ui-line bg-ui-raised' : 'border-dashed border-ui-line-strong'
         }`}
       >
-        <LiquidMark size={38} still className={installed ? '' : 'opacity-40 grayscale'} />
+        {state === 'idle' && (
+          // Over the tile's own border, dash for dash.
+          <span className="link-slot-ring absolute -inset-px rounded-2xl border border-dashed border-ui-accent opacity-0" />
+        )}
+        <LiquidMark size={38} still className={installed ? '' : 'link-mark opacity-40 grayscale'} />
       </span>
     </div>
   )
