@@ -10,9 +10,8 @@
 // heavy — and get no backdrop at all: the UNIT RECORD is a sheet on a
 // drafting board, so the page area around it is painted as the board
 // (.pf-page, globals.css) in both themes. That paint goes on a wrapper
-// INSIDE .app-nav-inset's padding, never on the inset itself: the fixed
-// top bar and the rail are translucent glass over the canvas, and their
-// zinc-100 chrome would sit on the board if it ran under them.
+// INSIDE .app-nav-inset's padding, never on the inset itself, so the board
+// ends where the fixed top bar and the rail begin.
 
 import type { ReactNode } from 'react'
 import { usePathname } from 'next/navigation'

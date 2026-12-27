@@ -2,7 +2,7 @@
 
 // User search for the nav shell — the X-style "find people" box.
 // One component, three skins matching the chrome it lives in:
-//   chip   → icon button in the top bar, panel with the input inside
+//   icon   → icon button in the top bar, panel with the input inside
 //   rail   → command-rail row, panel flies out to the right
 //   drawer → mobile-drawer row, input + results expand in normal flow
 //            (the 280px drawer can't host a floating ~320px panel)
@@ -15,12 +15,14 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { formatNumber } from '@/components/dashboard-v2/format'
 import { Avatar } from '@/components/leaderboard/Avatar'
-import { IconLock, IconSearch } from '@/components/leaderboard/icons'
+import { IconLock } from '@/components/leaderboard/icons'
+import { NavIcon } from './NavIcon'
+import { Keycap, NavRowContent, navIconButtonClass, navRowClass } from './navChrome'
 import type { UserSearchResult } from '@/types/profile'
 
 const DEBOUNCE_MS = 250
 
-/** The top bar shows the search chip only where finding a person is the
+/** The top bar shows the search button only where finding a person is the
  * page's job: your own profile, public profiles (/u/…) and the
  * leaderboard. Everywhere else the bar stays clean — the rail keeps its
  * always-on search row for the rest of the app. */
@@ -76,7 +78,7 @@ function useUserSearchQuery() {
 
 function PanelStatus({ children }: { children: React.ReactNode }) {
   return (
-    <div className="px-4 py-6 text-center text-[10px] tracking-[0.3em] text-zinc-500">
+    <div className="px-4 py-6 text-center text-[13px] text-ui-ink-3">
       {children}
     </div>
   )
@@ -99,63 +101,47 @@ function ResultRows({
 }) {
   const q = query.trim()
 
-  if (!q) {
-    return (
-      <div className="px-5 py-7 text-center">
-        <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full liquid-glass-inset text-zinc-500">
-          <IconSearch size={14} />
-        </span>
-        <div className="mt-3 text-[10px] tracking-[0.3em] text-zinc-300">FIND USERS</div>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-500">
-          Search by handle or display name.
-        </p>
-      </div>
-    )
-  }
-  if (phase === 'error') return <PanelStatus>SEARCH UNAVAILABLE</PanelStatus>
+  if (!q) return <PanelStatus>Search by handle or display name</PanelStatus>
+  if (phase === 'error') return <PanelStatus>Search is unavailable right now</PanelStatus>
   if (results.length === 0) {
-    return phase === 'searching' ? (
-      <PanelStatus>SCANNING…</PanelStatus>
-    ) : (
-      <PanelStatus>NO USERS FOUND</PanelStatus>
-    )
+    return <PanelStatus>{phase === 'searching' ? 'Searching…' : 'No users found'}</PanelStatus>
   }
 
   return (
-    <div className="max-h-[min(60vh,380px)] overflow-y-auto py-1">
+    <div className="max-h-[min(60vh,380px)] overflow-y-auto p-1.5">
       {results.map((user, i) => (
         <Link
           key={user.userId}
           href={`/u/${encodeURIComponent(user.username)}`}
           onClick={onNavigate}
           onMouseEnter={() => onHover(i)}
-          className={`flex w-full items-center gap-3 px-3.5 py-2.5 transition-colors ${
-            i === activeIndex ? 'bg-white/[0.06]' : ''
+          className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 ${
+            i === activeIndex ? 'bg-ui-raised' : ''
           }`}
         >
           <Avatar
             src={user.profile_image}
             char={user.username[0]?.toUpperCase() ?? '?'}
-            imgClassName="h-8 w-8 shrink-0 rounded-full border border-zinc-800 object-cover"
-            fallbackClassName="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 font-display text-xs text-zinc-400"
+            imgClassName="h-8 w-8 shrink-0 rounded-full object-cover"
+            fallbackClassName="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ui-line bg-ui-raised text-[12px] font-medium text-ui-ink-2"
           />
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-1 leading-[18px]">
             <span className="flex items-center gap-1.5">
-              <span className="truncate font-display text-[12px] font-medium tracking-tight text-zinc-100">
+              <span className="truncate text-[13px] font-medium text-ui-ink">
                 {user.display_name}
               </span>
               {user.isPrivate && (
-                <span className="shrink-0 text-zinc-500" title="Private account">
+                <span className="shrink-0 text-ui-ink-3" title="Private account">
                   <IconLock size={10} />
                 </span>
               )}
             </span>
-            <span className="mt-0.5 block truncate text-[10px] text-zinc-600">
+            <span className="block truncate text-[12px] text-ui-ink-3">
               @{user.username}
             </span>
           </span>
           {user.score > 0 && (
-            <span className="shrink-0 text-[10px] tabular-nums text-zinc-500 [font-family:var(--font-pixel)]">
+            <span className="shrink-0 text-[12px] tabular-nums text-ui-ink-3">
               {formatNumber(user.score)}
             </span>
           )}
@@ -170,7 +156,7 @@ export function UserSearch({
   className = '',
   enabled = true
 }: {
-  variant: 'chip' | 'rail' | 'drawer'
+  variant: 'icon' | 'rail' | 'drawer'
   className?: string
   /** Lets host chrome that stays mounted while hidden (the mobile drawer
    * slides offscreen but never unmounts) park this instance: the panel
@@ -259,92 +245,51 @@ export function UserSearch({
     }
   }
 
-  const inputProps = {
-    ref: inputRef,
-    value: query,
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-      setQuery(e.target.value)
-      setOpen(true)
-    },
-    onKeyDown: onInputKeyDown,
-    placeholder: 'SEARCH USERS',
-    spellCheck: false,
-    autoComplete: 'off' as const,
-    'aria-label': 'Search users'
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    if (next) requestAnimationFrame(() => inputRef.current?.focus())
   }
 
-  const rows = (
-    <ResultRows
-      query={query}
-      results={results}
-      phase={phase}
-      activeIndex={activeIndex}
-      onHover={setActiveIndex}
-      onNavigate={closeAfterNavigate}
-    />
-  )
+  const triggerProps = {
+    type: 'button' as const,
+    onClick: toggle,
+    'aria-label': 'Search users',
+    'aria-expanded': open
+  }
 
-  /* ---------------- rail row + side flyout ---------------- */
-
-  if (variant === 'rail') {
-    return (
-      <div ref={rootRef} className={`relative ${className}`}>
-        <button
-          type="button"
-          onClick={() => {
-            setOpen((v) => {
-              const next = !v
-              if (next) requestAnimationFrame(() => inputRef.current?.focus())
-              return next
-            })
+  const panel = (
+    <>
+      <div className="flex items-center gap-2.5 border-b border-ui-line px-3.5">
+        <span className="shrink-0 text-ui-ink-3">
+          <NavIcon name="search" />
+        </span>
+        {/* 16px below md: anything smaller makes iOS zoom the page on focus */}
+        <input
+          ref={inputRef}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setOpen(true)
           }}
+          onKeyDown={onInputKeyDown}
+          placeholder="Search users"
+          spellCheck={false}
+          autoComplete="off"
           aria-label="Search users"
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          className={`nav-row relative mx-2 flex h-10 w-[calc(100%-16px)] shrink-0 items-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
-            open
-              ? 'bg-white/[0.06] text-zinc-100'
-              : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 active:bg-white/[0.08]'
-          }`}
-        >
-          <span className="flex w-12 shrink-0 items-center justify-center">
-            <IconSearch className="h-[17px] w-[17px]" />
-          </span>
-          <span className="nav-label-clip">
-            <span className="nav-label text-[10px] tracking-[0.25em]">
-              SEARCH
-              <span className="ml-auto pr-4 text-[9px] tracking-[0.1em] text-zinc-600">/</span>
-            </span>
-          </span>
-          <span className="nav-tip glass-pop rounded-md px-2.5 py-1.5 text-[9px] tracking-[0.3em] text-zinc-200">
-            SEARCH · /
-          </span>
-        </button>
-
-        {open && (
-          <div
-            role="dialog"
-            aria-label="Search users"
-            className="absolute left-full top-0 z-50 ml-3 w-[320px] origin-top-left overflow-hidden rounded-xl glass-pop"
-            style={{ animation: 'glass-pop-in-side 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards' }}
-          >
-            <div className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-2.5">
-              <span className="text-zinc-600">
-                <IconSearch size={13} />
-              </span>
-              <input
-                {...inputProps}
-                className="min-w-0 flex-1 bg-transparent py-0.5 text-[12px] text-zinc-100 placeholder:text-[9px] placeholder:tracking-[0.3em] placeholder:text-zinc-600 focus:outline-none"
-              />
-            </div>
-            {rows}
-          </div>
-        )}
+          className="h-11 min-w-0 flex-1 bg-transparent text-[16px] text-ui-ink caret-ui-accent placeholder:text-ui-ink-3 focus:outline-none md:text-[13px]"
+        />
       </div>
-    )
-  }
-
-  /* ---------------- drawer row + inline panel ---------------- */
+      <ResultRows
+        query={query}
+        results={results}
+        phase={phase}
+        activeIndex={activeIndex}
+        onHover={setActiveIndex}
+        onNavigate={closeAfterNavigate}
+      />
+    </>
+  )
 
   // The drawer variant expands in normal flow (disclosure, not a floating
   // dialog): the input and result rows push the nav list down and scroll
@@ -352,92 +297,52 @@ export function UserSearch({
   if (variant === 'drawer') {
     return (
       <div ref={rootRef} className={className}>
-        <button
-          type="button"
-          onClick={() => {
-            setOpen((v) => {
-              const next = !v
-              if (next) requestAnimationFrame(() => inputRef.current?.focus())
-              return next
-            })
-          }}
-          aria-label="Search users"
-          aria-expanded={open}
-          className={`relative mx-2 mb-1 flex h-11 w-[calc(100%-16px)] items-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
-            open
-              ? 'bg-white/[0.06] text-zinc-100'
-              : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 active:bg-white/[0.08]'
-          }`}
-        >
-          <span className="flex w-12 shrink-0 items-center justify-center">
-            <IconSearch className="h-[17px] w-[17px]" />
-          </span>
-          <span className="text-[10px] tracking-[0.3em]">SEARCH</span>
+        <button {...triggerProps} className={navRowClass('drawer', open)}>
+          <NavRowContent host="drawer" icon={<NavIcon name="search" />} label="Search" />
         </button>
-
         {open && (
-          <div className="mx-2 mb-1 overflow-hidden rounded-lg glass-inset-lite">
-            <div className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-2.5">
-              <span className="text-zinc-600">
-                <IconSearch size={13} />
-              </span>
-              <input
-                {...inputProps}
-                className="min-w-0 flex-1 bg-transparent py-0.5 text-[12px] text-zinc-100 placeholder:text-[9px] placeholder:tracking-[0.3em] placeholder:text-zinc-600 focus:outline-none"
-              />
-            </div>
-            {rows}
+          <div className="mx-2 mt-1 overflow-hidden rounded-lg border border-ui-line bg-ui-surface">
+            {panel}
           </div>
         )}
       </div>
     )
   }
 
-  /* ---------------- top-bar chip ---------------- */
-
+  const rail = variant === 'rail'
   return (
     <div ref={rootRef} className={`relative shrink-0 ${className}`}>
       <button
-        type="button"
-        onClick={() => {
-          setOpen((v) => {
-            const next = !v
-            if (next) requestAnimationFrame(() => inputRef.current?.focus())
-            return next
-          })
-        }}
-        aria-label="Search users"
-        aria-expanded={open}
+        {...triggerProps}
         aria-haspopup="dialog"
-        className={`relative flex items-center justify-center rounded border px-2.5 py-[5px] transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
-          open
-            ? 'border-zinc-500 bg-white/[0.06] text-zinc-100'
-            : 'border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:bg-white/[0.04] hover:text-zinc-100 active:bg-white/[0.07]'
-        }`}
+        title={rail ? undefined : 'Search · /'}
+        className={rail ? navRowClass('rail', open) : navIconButtonClass(open)}
       >
-        <IconSearch className="h-3.5 w-3.5" />
+        {rail ? (
+          <NavRowContent
+            host="rail"
+            icon={<NavIcon name="search" />}
+            label="Search"
+            trailing={<Keycap>/</Keycap>}
+            tip="Search · /"
+          />
+        ) : (
+          <NavIcon name="search" />
+        )}
       </button>
 
       {open && (
         <div
           role="dialog"
           aria-label="Search users"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(88vw,320px)] origin-top-right overflow-hidden rounded-xl glass-pop"
-          style={{ animation: 'glass-pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards' }}
+          data-side={rail ? 'right' : 'bottom'}
+          className={`nav-pop absolute z-50 w-[320px] overflow-hidden rounded-xl ${
+            rail
+              ? 'left-full top-0 ml-2 origin-top-left'
+              : 'right-0 top-full mt-2 origin-top-right'
+          }`}
         >
-          <div className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-2.5">
-            <span className="text-zinc-600">
-              <IconSearch size={13} />
-            </span>
-            <input
-              {...inputProps}
-              className="min-w-0 flex-1 bg-transparent py-0.5 text-[12px] text-zinc-100 placeholder:text-[9px] placeholder:tracking-[0.3em] placeholder:text-zinc-600 focus:outline-none"
-            />
-            <kbd className="hidden rounded border border-zinc-800 px-1 text-[9px] leading-4 text-zinc-600 md:block">
-              /
-            </kbd>
-          </div>
-          {rows}
+          {panel}
         </div>
       )}
     </div>

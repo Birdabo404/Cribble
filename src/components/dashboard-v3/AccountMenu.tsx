@@ -1,47 +1,68 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+// Account menu for the nav shell: a row at the top of the rail, or a split
+// pill in the top bar (avatar → profile, chevron → menu). The panel is the
+// opaque .nav-pop surface; it opens over leaderboards and artwork, and none
+// of that may show through the text.
+
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import Link from 'next/link'
-import { tierAccent } from '@/components/dashboard-v2/format'
+import { usePathname } from 'next/navigation'
+import { NavIcon, type NavIconName } from '@/components/nav/NavIcon'
+import { NAV_DANGER, NAV_FOCUS, NavRowContent, navRowClass } from '@/components/nav/navChrome'
+import { isOwnProfilePath, ownProfileHref, seesTeamNav } from '@/components/nav/navItems'
 import { useSettingsModal } from '@/components/settings/SettingsModalContext'
 import type { SettingsSectionId } from '@/components/settings/sectionIds'
-import { seesTeamNav } from '@/components/nav/navItems'
 import type { ActiveDevice, MeUser } from '@/types/dashboard'
 
-/* ---------- icons (14px, stroke) ---------- */
+const ITEM_BASE = `group flex h-11 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.99] md:h-8 ${NAV_FOCUS}`
+const ITEM = `${ITEM_BASE} text-ui-ink-2 hover:bg-ui-raised hover:text-ui-ink`
+const ITEM_DANGER = `${ITEM_BASE} ${NAV_DANGER}`
+const GROUP = 'border-t border-ui-line p-1.5'
 
-function Icon({ d, className = 'h-3.5 w-3.5' }: { d: string; className?: string }) {
+function ItemIcon({ name }: { name: NavIconName }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <path d={d} />
-    </svg>
+    <span className="shrink-0 text-ui-ink-3 transition-colors duration-150 group-hover:text-current">
+      <NavIcon name={name} />
+    </span>
   )
 }
 
-const ICONS = {
-  profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
-  award:
-    'M12 15a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M8.21 13.89 7 23l5-3 5 3-1.21-9.12',
-  settings:
-    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
-  crown: 'M2 20h20 M4 20 2 7l5.5 4L12 4l4.5 7L22 7l-2 13z',
-  team: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M23 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
-  privacy:
-    'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z M9 12l2 2 4-4',
-  shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z M12 8v4 M12 15h.01',
-  signout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9'
+export function UserAvatar({ user, className }: { user: MeUser; className: string }) {
+  const shape = `${className} shrink-0 rounded-full bg-ui-raised`
+  return user.twitter_profile_image ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={user.twitter_profile_image} alt="" className={`${shape} object-cover`} />
+  ) : (
+    <span className={`${shape} border border-ui-line`} aria-hidden />
+  )
 }
 
-/* ---------- dropdown ---------- */
+function TierBadge({ tier }: { tier: MeUser['subscription_tier'] }) {
+  const label = (tier || 'FREE').toUpperCase()
+  return (
+    <span
+      className={`flex h-[18px] shrink-0 items-center rounded px-1.5 text-[10px] font-semibold leading-none tracking-[0.04em] ${
+        label === 'FREE'
+          ? 'bg-ui-raised text-ui-ink-2'
+          : 'bg-ui-accent/[0.12] text-ui-accent-text'
+      }`}
+    >
+      {label}
+    </span>
+  )
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <NavIcon
+      name="chevronDown"
+      className={`h-3.5 w-3.5 text-ui-ink-3 transition-transform duration-150 ${
+        open ? 'rotate-180' : ''
+      }`}
+    />
+  )
+}
 
 export function AccountMenu({
   user,
@@ -57,15 +78,20 @@ export function AccountMenu({
    *  menu flying out to the right. */
   variant?: 'pill' | 'rail'
 }) {
+  const pathname = usePathname() ?? ''
   const [open, setOpen] = useState(false)
   const [isStaff, setIsStaff] = useState(false)
   const staffCheckedRef = useRef(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const { openSettings } = useSettingsModal()
+
+  const close = useCallback(() => setOpen(false), [])
 
   // Settings rows open the floating modal in place instead of navigating.
   const openSettingsSection = (section: SettingsSectionId) => {
-    setOpen(false)
+    close()
     openSettings(section)
   }
 
@@ -82,11 +108,16 @@ export function AccountMenu({
 
   useEffect(() => {
     if (!open) return
+    menuRef.current
+      ?.querySelector<HTMLElement>('[role="menuitem"]')
+      ?.focus({ preventScroll: true })
     const onPointerDown = (e: PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      triggerRef.current?.focus({ preventScroll: true })
     }
     document.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKey)
@@ -96,265 +127,213 @@ export function AccountMenu({
     }
   }, [open])
 
-  const itemCls =
-    'group w-full flex items-center gap-3 px-3.5 py-2.5 text-left text-[11px] tracking-[0.2em] text-zinc-300 hover:text-zinc-50 hover:bg-white/[0.05] transition-colors'
-  // Icons sit quiet in zinc and only take the accent on their own row's
-  // hover — a wall of accent-tinted glyphs read as noise.
-  const iconCls = 'text-zinc-500 transition-colors group-hover:text-accent'
-  const arrowCls = 'ml-auto text-zinc-600 transition-colors group-hover:text-zinc-300'
-
-  const avatar = (sizeCls: string) =>
-    user.twitter_profile_image ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={user.twitter_profile_image}
-        alt={user.twitter_username}
-        className={`${sizeCls} rounded-full border border-zinc-800 object-cover`}
-      />
-    ) : (
-      <div className={`${sizeCls} rounded-full border border-zinc-800 bg-zinc-900`} />
+  // Menu keyboard model: arrows wrap through the items, Home/End jump, and
+  // Tab leaves the menu (closing it) rather than walking every row.
+  const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Tab') {
+      // Back to the trigger first, so Tab continues from there.
+      triggerRef.current?.focus({ preventScroll: true })
+      close()
+      return
+    }
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
     )
+    if (items.length === 0) return
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    let next: number
+    switch (e.key) {
+      case 'ArrowDown':
+        next = (at + 1) % items.length
+        break
+      case 'ArrowUp':
+        next = (at <= 0 ? items.length : at) - 1
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = items.length - 1
+        break
+      default:
+        return
+    }
+    e.preventDefault()
+    items[next].focus()
+  }
 
-  const menuPlacementCls =
-    variant === 'rail'
-      ? 'absolute top-0 left-full ml-3 w-64 origin-top-left'
-      : 'absolute right-0 top-full mt-2 w-64 origin-top-right'
-  const menuAnimation =
-    variant === 'rail'
-      ? 'glass-pop-in-side 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards'
-      : 'glass-pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards'
+  const handle = `@${user.twitter_username || 'user'}`
+  const onOwnProfile = isOwnProfilePath(pathname, user.twitter_username)
+  const triggerProps = {
+    ref: triggerRef,
+    type: 'button' as const,
+    onClick: () => setOpen((v) => !v),
+    'aria-label': 'Open account menu',
+    'aria-expanded': open,
+    'aria-haspopup': 'menu' as const
+  }
 
   return (
     /* shrink-0: as a top-bar flex child the identity pill must never
-       compress when the row runs tight — overflow eats the wordmark
-       instead (see NavTopBar). */
+       compress when the row runs tight. */
     <div ref={rootRef} className="relative shrink-0">
       {variant === 'rail' ? (
-        <button
-          onClick={() => setOpen((v) => !v)}
-          className={`nav-row relative mx-2 flex h-10 w-[calc(100%-16px)] shrink-0 items-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
-            open
-              ? 'bg-white/[0.06] text-zinc-100'
-              : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 active:bg-white/[0.08]'
-          }`}
-          aria-label="Open account menu"
-          aria-expanded={open}
-          aria-haspopup="menu"
-        >
-          <span className="flex w-12 shrink-0 items-center justify-center">
-            {avatar('h-6 w-6')}
-          </span>
-          <span className="nav-label-clip">
-            <span className="nav-label">
-              <span className="truncate text-[10px] tracking-[0.25em] text-zinc-200">
-                @{user.twitter_username || 'user'}
-              </span>
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 20 20"
-                className={`ml-auto mr-4 h-3 w-3 shrink-0 text-zinc-500 transition-transform duration-200 ${
-                  open ? 'rotate-180' : ''
-                }`}
-                aria-hidden
-              >
-                <path
-                  fill="currentColor"
-                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.06l3.71-3.83a.75.75 0 1 1 1.08 1.04l-4.25 4.39a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06z"
-                />
-              </svg>
-            </span>
-          </span>
-          <span className="nav-tip glass-pop rounded-md px-2.5 py-1.5 text-[9px] tracking-[0.3em] text-zinc-200">
-            @{user.twitter_username || 'user'}
-          </span>
+        <button {...triggerProps} className={navRowClass('rail', open || onOwnProfile)}>
+          <NavRowContent
+            host="rail"
+            icon={<UserAvatar user={user} className="h-6 w-6" />}
+            label={<span className="text-ui-ink">{handle}</span>}
+            trailing={<Chevron open={open} />}
+            tip={handle}
+          />
         </button>
       ) : (
-        /* Split pill: the identity half is a straight link to the profile,
-           only the chevron half opens the menu. */
         <div
-          className={`flex items-stretch overflow-hidden rounded-full border bg-zinc-950/70 transition-colors duration-150 ${
-            open ? 'border-zinc-500' : 'border-zinc-800 hover:border-zinc-600'
+          className={`flex h-11 items-stretch overflow-hidden rounded-full border transition-colors duration-150 md:h-9 ${
+            open ? 'border-ui-line-strong' : 'border-ui-line hover:border-ui-line-strong'
           }`}
         >
           <Link
-            href="/profile"
-            onClick={() => setOpen(false)}
+            href={ownProfileHref(user.twitter_username)}
+            onClick={close}
             title="View profile"
             aria-label="View profile"
-            className="flex items-center py-1 pl-1 pr-1.5 transition-colors duration-150 hover:bg-zinc-900/80 active:bg-zinc-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-zinc-500"
+            aria-current={onOwnProfile ? 'page' : undefined}
+            className={`flex items-center rounded-l-full pl-1 pr-1.5 transition-colors duration-150 hover:bg-ui-raised ${NAV_FOCUS}`}
           >
-            {avatar('h-8 w-8')}
+            <UserAvatar user={user} className="h-8 w-8 md:h-[26px] md:w-[26px]" />
           </Link>
-          <span className="my-2 w-px shrink-0 bg-zinc-800" aria-hidden />
           <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-label="Open account menu"
-            aria-expanded={open}
-            aria-haspopup="menu"
-            className={`flex items-center pl-2 pr-2.5 transition-colors duration-150 hover:bg-zinc-900/80 active:bg-zinc-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-zinc-500 ${
-              open ? 'bg-zinc-900/80 text-zinc-300' : 'text-zinc-500 hover:text-zinc-300'
+            {...triggerProps}
+            className={`flex min-w-9 items-center justify-center rounded-r-full pr-1 transition-colors duration-150 hover:bg-ui-raised md:min-w-7 ${NAV_FOCUS} ${
+              open ? 'bg-ui-raised' : ''
             }`}
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 20 20"
-              className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-              aria-hidden
-            >
-              <path
-                fill="currentColor"
-                d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.06l3.71-3.83a.75.75 0 1 1 1.08 1.04l-4.25 4.39a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06z"
-              />
-            </svg>
+            <Chevron open={open} />
           </button>
         </div>
       )}
 
       {open && (
         <div
+          ref={menuRef}
           role="menu"
-          className={`${menuPlacementCls} rounded-xl glass-pop overflow-hidden z-50`}
-          style={{ animation: menuAnimation }}
+          aria-label="Account"
+          onKeyDown={onMenuKeyDown}
+          data-side={variant === 'rail' ? 'right' : 'bottom'}
+          className={`nav-pop absolute z-50 max-h-[calc(100dvh-5rem)] w-60 overflow-y-auto rounded-xl ${
+            variant === 'rail'
+              ? 'left-full top-0 ml-2 origin-top-left'
+              : 'right-0 top-full mt-2 origin-top-right'
+          }`}
         >
-          {/* identity strip */}
-          <div className="flex items-center gap-3 px-3.5 py-3 border-b border-white/[0.08]">
-            {user.twitter_profile_image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={user.twitter_profile_image}
-                alt={user.twitter_username}
-                className="h-9 w-9 rounded-full border border-zinc-800 object-cover"
-              />
-            ) : (
-              <div className="h-9 w-9 rounded-full border border-zinc-800 bg-zinc-900" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="text-xs text-zinc-50 truncate">
+          <div role="none" className="flex items-center gap-2.5 px-3.5 py-3">
+            <UserAvatar user={user} className="h-8 w-8" />
+            <div className="min-w-0 flex-1 leading-[18px]">
+              <div className="truncate text-[13px] font-semibold text-ui-ink">
                 {user.twitter_name || user.twitter_username || 'User'}
               </div>
-              <div className="text-[10px] text-zinc-500 truncate">
-                @{user.twitter_username || 'user'}
-              </div>
+              <div className="truncate text-[12px] text-ui-ink-3">{handle}</div>
             </div>
-            <span
-              className={`text-[8px] tracking-[0.25em] px-1.5 py-0.5 rounded border shrink-0 ${tierAccent(user.subscription_tier)}`}
-            >
-              {(user.subscription_tier || 'FREE').toUpperCase()}
-            </span>
+            <TierBadge tier={user.subscription_tier} />
           </div>
 
-          <div className="py-1.5">
+          <div role="group" aria-label="Profile" className={GROUP}>
             <Link
-              href={
-                user.twitter_username
-                  ? `/u/${encodeURIComponent(user.twitter_username)}`
-                  : '/profile'
-              }
-              onClick={() => setOpen(false)}
+              href={ownProfileHref(user.twitter_username)}
+              onClick={close}
               role="menuitem"
-              className={itemCls}
+              tabIndex={-1}
+              className={ITEM}
             >
-              <span className={iconCls}>
-                <Icon d={ICONS.profile} />
-              </span>
-              PROFILE
-              <span className={arrowCls}>→</span>
+              <ItemIcon name="pilot" />
+              Profile
             </Link>
             <Link
               href="/dashboard/achievements"
-              onClick={() => setOpen(false)}
+              onClick={close}
               role="menuitem"
-              className={itemCls}
+              tabIndex={-1}
+              className={ITEM}
             >
-              <span className={iconCls}>
-                <Icon d={ICONS.award} />
-              </span>
-              ACHIEVEMENTS
-              <span className={arrowCls}>→</span>
+              <ItemIcon name="award" />
+              Achievements
             </Link>
-            {/* Same gate as the TEAM nav row: company accounts, owners,
-                and signed members reach the console they can already
-                open. Operators get the command-deck label; members get
-                TEAM — they land on the read-only cut. */}
+            {/* Same gate as the Team nav row: company accounts, owners, and
+                signed members reach the console they can already open.
+                Operators get the command-deck label; members get Team,
+                because they land on the read-only cut. */}
             {seesTeamNav(user) && (
               <Link
                 href="/teams"
-                onClick={() => setOpen(false)}
+                onClick={close}
                 role="menuitem"
-                className="group w-full flex items-center gap-3 px-3.5 py-2.5 text-left text-[11px] tracking-[0.2em] text-zinc-300 hover:text-zinc-50 hover:bg-yellow-300/[0.06] transition-colors"
+                tabIndex={-1}
+                className={ITEM}
               >
-                <span className="text-zinc-500 transition-colors group-hover:text-yellow-300">
-                  <Icon d={ICONS.team} />
-                </span>
+                <ItemIcon name="team" />
                 {user.subscription_tier === 'TEAM' || user.team_authority === 'owner'
-                  ? 'COMMAND DECK'
-                  : 'TEAM'}
-                <span className={arrowCls}>→</span>
+                  ? 'Command Deck'
+                  : 'Team'}
               </Link>
             )}
+          </div>
+
+          <div role="group" aria-label="Account and preferences" className={GROUP}>
             <button
               type="button"
               onClick={() => openSettingsSection('account')}
               role="menuitem"
-              className={itemCls}
+              tabIndex={-1}
+              className={ITEM}
             >
-              <span className={iconCls}>
-                <Icon d={ICONS.settings} />
-              </span>
-              SETTINGS
-              <span className={arrowCls}>→</span>
+              <ItemIcon name="settings" />
+              Settings
             </button>
             <button
               type="button"
               onClick={() => openSettingsSection('billing')}
               role="menuitem"
-              className="group w-full flex items-center gap-3 px-3.5 py-2.5 text-left text-[11px] tracking-[0.2em] text-zinc-300 hover:text-zinc-50 hover:bg-amber-300/[0.06] transition-colors"
+              tabIndex={-1}
+              className={ITEM}
             >
-              <span className="text-zinc-500 transition-colors group-hover:text-amber-300">
-                <Icon d={ICONS.crown} />
-              </span>
-              CRIBBLE PREMIUM
-              <span className={arrowCls}>→</span>
+              <ItemIcon name="crown" />
+              Cribble Premium
             </button>
             <button
               type="button"
               onClick={() => openSettingsSection('privacy')}
               role="menuitem"
-              className={itemCls}
+              tabIndex={-1}
+              className={ITEM}
             >
-              <span className={iconCls}>
-                <Icon d={ICONS.privacy} />
-              </span>
-              PRIVACY & SECURITY
-              <span className={arrowCls}>→</span>
+              <ItemIcon name="privacy" />
+              Privacy &amp; Security
             </button>
             {isStaff && (
               <Link
                 href="/admin"
-                onClick={() => setOpen(false)}
+                onClick={close}
                 role="menuitem"
-                className={itemCls}
+                tabIndex={-1}
+                className={ITEM}
               >
-                <span className={iconCls}>
-                  <Icon d={ICONS.shield} />
-                </span>
-                ADMIN PANEL
-                <span className={arrowCls}>→</span>
+                <ItemIcon name="shield" />
+                Admin Panel
               </Link>
             )}
           </div>
 
-          <div className="border-t border-white/[0.08] py-1.5">
+          <div role="none" className={GROUP}>
             <button
-              role="menuitem"
+              type="button"
               onClick={onLogout}
-              className="group w-full flex items-center gap-3 px-3.5 py-2.5 text-left text-[11px] tracking-[0.2em] text-rose-300 hover:text-rose-200 hover:bg-rose-500/10 transition-colors"
+              role="menuitem"
+              tabIndex={-1}
+              className={ITEM_DANGER}
             >
-              <span className="text-rose-400/60 transition-colors group-hover:text-rose-300">
-                <Icon d={ICONS.signout} />
-              </span>
-              SIGN OUT
+              <ItemIcon name="signOut" />
+              Sign out
             </button>
           </div>
         </div>

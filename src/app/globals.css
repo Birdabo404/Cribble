@@ -1409,8 +1409,7 @@ html.light .notif-scroll::-webkit-scrollbar-thumb {
  * composited over an opaque scrim instead of a live blur. Every other
  * engine keeps the blur.
  */
-html[data-engine='gecko'] .liquid-glass,
-html[data-engine='gecko'] .app-nav-glass-rail {
+html[data-engine='gecko'] .liquid-glass {
   background:
     linear-gradient(
       180deg,
@@ -1425,18 +1424,9 @@ html[data-engine='gecko'] .glass-pop {
 html[data-engine='gecko'].light .glass-pop {
   --glass-pop-scrim: rgb(255 255 255);
 }
-html[data-engine='gecko'] .app-nav-topbar {
-  --nav-scrim: rgb(0 0 0);
-}
-html[data-engine='gecko'].light .app-nav-topbar {
-  --nav-scrim: rgb(255 255 255);
-}
 html[data-engine='gecko'] .liquid-glass,
 html[data-engine='gecko'] .liquid-glass-inset,
-html[data-engine='gecko'] .glass-pop,
-html[data-engine='gecko'] .app-nav-glass-rail,
-html[data-engine='gecko'] .app-nav-topbar,
-html[data-engine='gecko'] .nav-drawer-scrim {
+html[data-engine='gecko'] .glass-pop {
   backdrop-filter: none;
 }
 
@@ -4242,51 +4232,64 @@ html[data-nav-exp='1'] {
   }
 }
 
-/* Rail chassis — width follows the shared variable. */
+/* Nav type: Inter, like the rest of the product UI. The shell around it is
+   mono. */
+.nav-ui {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  letter-spacing: -0.006em;
+}
+
+/* Rail and top bar are opaque: starfields, banners and avatars pass beside
+   or beneath them, never through the labels. */
 .app-nav-rail {
   width: var(--nav-rail-w);
+  background: rgb(var(--ui-ground));
+  border-right: 1px solid rgb(var(--ui-line));
   transition: width 560ms var(--nav-ease);
 }
 
-.app-nav-glass-rail {
-  background: linear-gradient(
-    180deg,
-    rgb(var(--glass-tint) / var(--glass-bg-top)),
-    rgb(var(--glass-tint) / var(--glass-bg-bottom))
-  );
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border-right: 1px solid var(--glass-border);
-  box-shadow: inset -1px 0 0 rgb(var(--glass-tint) / 0.03);
-}
-
-/* Top bar — always glass; the bottom edge + shadow fade in once content
-   has scrolled underneath (data-scrolled set by a scroll listener).
-   A scrim sits under the glass gradient so bright content (the neon ASCII
-   banners) can't wash out the chips as it scrolls beneath; the dark value
-   is nearly opaque black, light mode overrides with milky white. */
+/* The bottom edge fades in once content has scrolled underneath
+   (data-scrolled set by a scroll listener). */
 .app-nav-topbar {
-  --nav-scrim: rgb(0 0 0 / 0.62);
-  background:
-    linear-gradient(
-      180deg,
-      rgb(var(--glass-tint) / var(--glass-bg-top)),
-      rgb(var(--glass-tint) / var(--glass-bg-bottom))
-    ),
-    var(--nav-scrim);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background: rgb(var(--ui-ground));
   border-bottom: 1px solid transparent;
-  transition: border-color 320ms ease, box-shadow 320ms ease;
-}
-
-html.light .app-nav-topbar {
-  --nav-scrim: rgb(255 255 255 / 0.55);
+  transition: border-color 200ms ease;
 }
 
 .app-nav-topbar[data-scrolled] {
-  border-bottom-color: var(--glass-border);
-  box-shadow: 0 14px 34px -22px rgb(0 0 0 / 0.65);
+  border-bottom-color: rgb(var(--ui-line));
+}
+
+/* Panels that open out of the nav (account menu, search). Opaque for the
+   same reason, one step lighter than the chrome they leave. */
+.nav-pop {
+  --nav-pop-shift: translateY(-4px);
+  cursor: default;
+  background: rgb(var(--ui-surface));
+  border: 1px solid rgb(var(--ui-line));
+  box-shadow:
+    0 24px 48px -16px rgb(0 0 0 / 0.7),
+    0 6px 16px -6px rgb(0 0 0 / 0.5);
+  animation: nav-pop-in 160ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+.nav-pop[data-side='right'] {
+  --nav-pop-shift: translateX(-4px);
+}
+html.light .nav-pop {
+  box-shadow:
+    0 24px 48px -16px rgb(23 21 20 / 0.22),
+    0 4px 12px -4px rgb(23 21 20 / 0.1);
+}
+@keyframes nav-pop-in {
+  from {
+    opacity: 0;
+    transform: var(--nav-pop-shift) scale(0.98);
+  }
+}
+@keyframes nav-pop-fade {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Label mechanics — every rail row is [48px icon column][clipped label].
@@ -4341,11 +4344,28 @@ html[data-nav-exp='0'] .app-nav-rail .nav-wordmark-full {
   pointer-events: none;
   white-space: nowrap;
   z-index: 60;
+  border: 1px solid rgb(var(--ui-line));
+  border-radius: 6px;
+  background: rgb(var(--ui-surface));
+  padding: 5px 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: rgb(var(--ui-ink));
+  box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.4);
   transition: opacity 180ms ease, transform 260ms var(--nav-ease);
 }
 
 html[data-nav-exp='1'] .app-nav-rail .nav-tip {
   display: none;
+}
+
+/* Stands in for a label's trailing detail while the label is away. */
+.nav-collapsed-only {
+  transition: opacity 140ms ease;
+}
+html[data-nav-exp='1'] .app-nav-rail .nav-collapsed-only {
+  opacity: 0;
 }
 
 html[data-nav-exp='0'] .app-nav-rail .nav-row:hover > .nav-tip,
@@ -4361,9 +4381,10 @@ html[data-nav-exp='0'] .app-nav-rail .nav-row[aria-expanded='true'] > .nav-tip {
   display: none;
 }
 
-/* Short viewports: let the link list scroll instead of crushing the
-   footer clusters. (Tooltips clip in this mode — acceptable trade.) */
-@media (max-height: 600px) {
+/* Short viewports: let the page links scroll instead of crushing the
+   groups around them. (Their tooltips clip in this mode — acceptable
+   trade.) */
+@media (max-height: 660px) {
   .app-nav-rail-body {
     overflow-y: auto;
     overflow-x: hidden;
@@ -4394,7 +4415,7 @@ html[data-nav-exp='0'] .app-nav-rail .nav-row[aria-expanded='true'] > .nav-tip {
   animation: app-nav-in-top 640ms var(--nav-ease) backwards;
 }
 
-/* Side-opening dropdown (rail account menu / notification panel) */
+/* Side-opening dropdown (rail notification panel) */
 @keyframes glass-pop-in-side {
   from {
     opacity: 0;
@@ -4413,6 +4434,9 @@ html[data-nav-exp='0'] .app-nav-rail .nav-row[aria-expanded='true'] > .nav-tip {
   .app-nav-enter-left,
   .app-nav-enter-top {
     animation: none;
+  }
+  .nav-pop {
+    animation-name: nav-pop-fade;
   }
 }
 
@@ -4759,9 +4783,9 @@ html.light .billboard-progress-fill-hype {
    Dashboard duotone instrument kit — /dashboard only.
 
    .dash-duotone wraps the page and re-points the liquid-glass hover flare
-   at ember (the global --accent stays green for the nav shell and the
-   ASCII wordmark). The utilities below carry the "flight instrument /
-   dossier" language: corner brackets, dotted leaders, barcode strips.
+   at ember (the global --accent stays green for the ASCII wordmark). The
+   utilities below carry the "flight instrument / dossier" language: corner
+   brackets, dotted leaders, barcode strips.
 --------------------------------------------------------------------------- */
 
 .dash-duotone {

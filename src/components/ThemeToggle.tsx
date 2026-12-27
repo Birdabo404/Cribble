@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTheme } from 'next-themes'
+import { NavIcon } from '@/components/nav/NavIcon'
+import { NavRowContent, navRowClass } from '@/components/nav/navChrome'
 
 type DocumentWithViewTransition = Document & {
   startViewTransition?: (callback: () => void) => void
@@ -30,16 +32,16 @@ function ThemeIcon({ isLight, className = 'h-3 w-3' }: { isLight: boolean; class
  * Theme switches crossfade via the View Transitions API where available
  * (falls back to an instant swap elsewhere / under reduced motion).
  *
- * variant 'chip' is the standalone bordered button; 'rail' renders as a
- * command-rail row (icon column + clipped label, tooltip when collapsed);
- * 'icon' is the product UI's 44px icon button.
+ * variant 'chip' is the standalone bordered button; 'rail' and 'drawer' are
+ * the nav shell's rows (icon column + label); 'icon' is the product UI's
+ * 44px icon button.
  */
 export function ThemeToggle({
   className = '',
   variant = 'chip'
 }: {
   className?: string
-  variant?: 'chip' | 'rail' | 'icon'
+  variant?: 'chip' | 'rail' | 'drawer' | 'icon'
 }) {
   const { resolvedTheme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
@@ -69,27 +71,21 @@ export function ThemeToggle({
   // while light heads into dark, so it gets toggleOn, and vice versa.
   const sfx = isLight ? 'toggleOn' : 'toggleOff'
 
-  if (variant === 'rail') {
+  if (variant === 'rail' || variant === 'drawer') {
     return (
       <button
         type="button"
         onClick={toggleTheme}
         data-sfx={sfx}
         aria-label={ariaLabel}
-        title={ariaLabel}
-        className="nav-row relative mx-2 flex h-10 w-[calc(100%-16px)] shrink-0 items-center rounded-lg font-mono text-zinc-400 transition-colors duration-150 hover:bg-white/[0.05] hover:text-zinc-100 active:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+        className={navRowClass(variant)}
       >
-        <span className="flex w-12 shrink-0 items-center justify-center">
-          {mounted && <ThemeIcon isLight={isLight} className="h-[15px] w-[15px]" />}
-        </span>
-        <span className="nav-label-clip">
-          <span className="nav-label text-[10px] tracking-[0.25em]">
-            {mounted ? (isLight ? 'LIGHT' : 'DARK') : ''}
-          </span>
-        </span>
-        <span className="nav-tip glass-pop rounded-md px-2.5 py-1.5 text-[9px] tracking-[0.3em] text-zinc-200">
-          THEME
-        </span>
+        <NavRowContent
+          host={variant}
+          icon={mounted && <NavIcon name={isLight ? 'sun' : 'moon'} />}
+          label={mounted ? (isLight ? 'Light theme' : 'Dark theme') : ''}
+          tip={ariaLabel}
+        />
       </button>
     )
   }
