@@ -33,11 +33,11 @@ export interface ConnectionMeta {
 export function connectionMeta(connection: ConnectionState): ConnectionMeta {
   switch (connection) {
     case 'online':
-      return { label: 'LIVE', dotClass: 'bg-accent' }
+      return { label: 'Live', dotClass: 'bg-ui-ok' }
     case 'idle':
-      return { label: 'IDLE', dotClass: 'bg-amber-400' }
+      return { label: 'Idle', dotClass: 'bg-amber-400' }
     case 'offline':
-      return { label: 'OFFLINE', dotClass: 'bg-zinc-600' }
+      return { label: 'Offline', dotClass: 'bg-ui-ink-3' }
     default: {
       const exhaustive: never = connection
       return exhaustive

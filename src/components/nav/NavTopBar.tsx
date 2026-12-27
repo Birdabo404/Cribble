@@ -1,12 +1,12 @@
 'use client'
 
 // Sticky top bar — the horizontal variant of the nav shell, and the
-// fallback chrome on mobile (where the rail would be impractical). Keeps
-// the terminal chip language of the original dashboard header; gains a
-// scroll-aware glass edge so it reads as a surface once content slides
-// underneath.
+// fallback chrome on mobile (where the rail would be impractical). Same
+// language as the rail: destinations beside the wordmark, utilities as icon
+// buttons on the right. The bar is opaque; its bottom edge appears once
+// content has scrolled underneath.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { formatRelative } from '@/components/dashboard-v2/format'
@@ -14,17 +14,13 @@ import { AccountMenu } from '@/components/dashboard-v3/AccountMenu'
 import { NotificationBell } from '@/components/dashboard-v3/NotificationBell'
 import { LiquidMark } from '@/components/brand/LiquidMark'
 import { NavIcon } from './NavIcon'
+import { NavAudioToggle, NavSettingsButton } from './NavQuickControls'
 import { connectionMeta, useNavStatus } from './NavStatusContext'
+import { NAV_FOCUS, NavWordmark, navIconButtonClass, navTabClass } from './navChrome'
 import { isNavItemActive, visibleNavItems } from './navItems'
 import { NavDrawer } from './NavDrawer'
 import { UserSearch, isUserSearchRoute } from './UserSearch'
 import type { NavUserState } from './useNavUser'
-
-const CHIP_BASE =
-  'text-[10px] tracking-[0.3em] px-3 py-1.5 rounded border transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500'
-const CHIP_IDLE =
-  'border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:bg-white/[0.04] hover:text-zinc-100 active:bg-white/[0.07]'
-const CHIP_ACTIVE = 'border-zinc-500 bg-white/[0.06] text-zinc-50'
 
 export function NavTopBar({
   navUser,
@@ -38,10 +34,11 @@ export function NavTopBar({
   markStill?: boolean
   className?: string
 }) {
-  const pathname = usePathname()
+  const pathname = usePathname() ?? ''
   const status = useNavStatus()
   const [scrolled, setScrolled] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4)
@@ -61,98 +58,111 @@ export function NavTopBar({
     <>
       <header
         data-scrolled={scrolled || undefined}
-        className={`app-nav-topbar app-nav-enter-top fixed inset-x-0 top-0 z-40 ${className}`}
+        className={`nav-ui app-nav-topbar app-nav-enter-top fixed inset-x-0 top-0 z-40 ${className}`}
       >
-        {/* gutters: plain 1.5rem below md (pages render at zoom 1 there);
-            max-width/padding pre-scaled by 0.9 at md+ to align with the
-            page-zoom-out content */}
-        <div className="mx-auto flex h-14 w-full max-w-[64.8rem] items-center gap-2 px-6 md:px-[1.35rem]">
+        {/* gutters: 1rem below md; max-width/padding pre-scaled by 0.9 at
+            md+ to align with the page-zoom-out content */}
+        <div className="mx-auto flex h-14 w-full max-w-[64.8rem] items-center gap-1 px-4 md:gap-4 md:px-[1.35rem]">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open navigation"
-            className="md:hidden -ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded border border-zinc-800 text-zinc-300 transition-[color,background-color,border-color,transform] duration-150 hover:border-zinc-600 hover:bg-white/[0.04] hover:text-zinc-100 active:scale-[0.98] active:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+            aria-haspopup="dialog"
+            aria-expanded={drawerOpen}
+            className={`${navIconButtonClass()} -ml-3 md:hidden`}
           >
-            <NavIcon name="menu" className="h-4 w-4" />
+            <NavIcon name="menu" className="h-[18px] w-[18px]" />
           </button>
 
           <Link
             href="/dashboard"
-            className="flex items-center gap-2.5 text-sm font-semibold tracking-[0.4em] text-zinc-100 transition-opacity hover:opacity-80"
+            aria-label="Cribble"
+            className={`flex h-11 shrink-0 items-center gap-2.5 rounded-lg transition-opacity duration-150 hover:opacity-80 md:h-8 ${NAV_FOCUS}`}
           >
             <LiquidMark size={20} still={markStill} />
-            {/* the wordmark text is the one child allowed to give way: on
-                the narrowest phones the mark alone carries the brand and
+            {/* on the narrowest phones the mark alone carries the brand and
                 the identity cluster on the right never moves */}
-            <span className="hidden sm:inline">
-              CRIBBLE<span className="text-accent">.</span>
-            </span>
+            <NavWordmark className="hidden min-[360px]:inline" />
           </Link>
 
-          <div className="ml-auto flex items-center gap-2">
-            <nav className="hidden items-center gap-2 md:flex" aria-label="Primary navigation">
-              {visibleNavItems(navUser.user)
-                .filter((item) => item.topBar)
-                .map((item) => {
-                  const active = isNavItemActive(item, pathname)
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={active ? 'page' : undefined}
-                      className={`${CHIP_BASE} ${active ? CHIP_ACTIVE : CHIP_IDLE}`}
-                    >
-                      {item.label}
-                    </Link>
-                  )
-                })}
-            </nav>
+          <nav className="hidden items-center gap-0.5 md:flex" aria-label="Primary navigation">
+            {visibleNavItems(navUser.user)
+              .filter((item) => item.topBar)
+              .map((item) => {
+                const active = isNavItemActive(item, pathname)
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={navTabClass(active)}
+                  >
+                    {item.label}
+                  </Link>
+                )
+              })}
+          </nav>
 
-            {/* One sync control instead of a status pill + button pair: the
-                connection dot rides inside the button, details in the title. */}
+          {/* Sync and search come and go with the route, so they sit at the
+              open end of the cluster and nothing after them moves. */}
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
             {status && meta && (
               <button
                 type="button"
                 onClick={status.onSync}
                 disabled={status.syncing}
-                title={`${meta.label} · last sync ${formatRelative(status.lastSync)}`}
-                className={`${CHIP_BASE} ${CHIP_IDLE} hidden items-center gap-2 md:flex disabled:opacity-50`}
+                aria-label={`Sync now (${meta.label.toLowerCase()})`}
+                title={`${status.syncing ? 'Syncing…' : 'Sync'} · ${meta.label} · last sync ${formatRelative(status.lastSync)}`}
+                className={`${navIconButtonClass()} max-md:hidden disabled:opacity-60`}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-                {status.syncing ? 'SYNCING…' : 'SYNC'}
+                <NavIcon
+                  name="sync"
+                  className={`h-4 w-4 ${status.syncing ? 'animate-spin' : ''}`}
+                />
+                <span
+                  className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
+                />
               </button>
             )}
 
-            {/* user search — an icon chip, and only where finding people is
-                the page's job (profiles + leaderboard); everywhere else the
-                bar stays clean. md+ only: below that the chip's presence
-                varied by route and shifted the identity cluster — mobile
-                searches from the drawer instead. */}
+            {/* user search — only where finding people is the page's job
+                (profiles + leaderboard). md+ only: mobile searches from the
+                drawer instead. */}
             {isUserSearchRoute(pathname) && (
-              <UserSearch variant="chip" className="hidden md:block" />
+              <UserSearch variant="icon" className="hidden md:block" />
             )}
+
+            <div className="hidden items-center gap-0.5 md:flex">
+              <NavAudioToggle host="topbar" />
+              <NavSettingsButton host="topbar" signedOut={navUser.loaded && !navUser.user} />
+            </div>
 
             <NotificationBell />
 
-            {!navUser.loaded ? (
-              /* mirrors the account pill footprint (avatar + chevron halves) */
-              <span className="h-[42px] w-[77px] shrink-0 animate-pulse rounded-full border border-zinc-800 bg-zinc-900" />
-            ) : navUser.user ? (
-              <AccountMenu
-                user={navUser.user}
-                activeDevice={navUser.activeDevice}
-                onLogout={navUser.logout}
-              />
-            ) : (
-              <Link href="/login" className={`${CHIP_BASE} ${CHIP_IDLE} shrink-0 text-accent`}>
-                SIGN IN
-              </Link>
-            )}
+            <div className="ml-1.5 flex shrink-0">
+              {!navUser.loaded ? (
+                /* mirrors the account pill footprint */
+                <span className="h-11 w-[84px] animate-pulse rounded-full bg-ui-raised md:h-9 md:w-[66px]" />
+              ) : navUser.user ? (
+                <AccountMenu
+                  user={navUser.user}
+                  activeDevice={navUser.activeDevice}
+                  onLogout={navUser.logout}
+                />
+              ) : (
+                <Link
+                  href="/login"
+                  className={`flex h-11 items-center rounded-lg border border-ui-line-strong px-3 text-[13px] font-medium text-ui-ink transition-colors duration-150 hover:bg-ui-raised md:h-8 ${NAV_FOCUS}`}
+                >
+                  Sign in
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </header>
 
-      <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} navUser={navUser} />
+      <NavDrawer open={drawerOpen} onClose={closeDrawer} navUser={navUser} />
     </>
   )
 }

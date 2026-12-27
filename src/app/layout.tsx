@@ -15,7 +15,9 @@ import './globals.css'
 
 const shareOrigin = resolveShareOrigin()
 
-const inter = Inter({ subsets: ['latin'] })
+// The body face. The variable lets the nav shell return to it inside the app
+// shell, which sets everything in mono.
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 
 // Editorial display serif — hero tagline and its "worldwide" line.
 // Single weight; the italic is the whole point.
@@ -141,7 +143,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.className} ${instrumentSerif.variable} ${notoJapanese.variable} ${zenKaku.variable} ${pressStart.variable} ${spaceGrotesk.variable} ${plexMono.variable}`}>
+      <body className={`${inter.className} ${inter.variable} ${instrumentSerif.variable} ${notoJapanese.variable} ${zenKaku.variable} ${pressStart.variable} ${spaceGrotesk.variable} ${plexMono.variable}`}>
         {/* Seeds nav position/expansion attributes on <html> before first
             paint so the app shell inset renders correctly with no flash. */}
         <script dangerouslySetInnerHTML={{ __html: NAV_BOOT_SCRIPT }} />

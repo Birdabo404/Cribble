@@ -20,6 +20,8 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { PixelIcon } from '@/components/achievements/PixelIcon'
 import { Avatar } from '@/components/leaderboard/Avatar'
+import { NavIcon } from '@/components/nav/NavIcon'
+import { CountBadge, NavRowContent, navIconButtonClass, navRowClass } from '@/components/nav/navChrome'
 import { VerifiedBadge } from '@/components/premium/VerifiedBadge'
 import { useSettingsModal } from '@/components/settings/SettingsModalContext'
 import { useNotifications } from '@/hooks/useNotifications'
@@ -577,11 +579,11 @@ function EmptyFeed() {
 }
 
 export function NotificationBell({
-  variant = 'chip',
+  variant = 'icon',
   placement = 'bottom'
 }: {
-  /** 'chip' = standalone bordered button (top bar); 'rail' = command-rail row. */
-  variant?: 'chip' | 'rail'
+  /** 'icon' = square icon button (top bar); 'rail' = command-rail row. */
+  variant?: 'icon' | 'rail'
   /** Panel anchor: below the trigger, or flying out to its right (rail). */
   placement?: 'bottom' | 'side'
 }) {
@@ -652,66 +654,52 @@ export function NotificationBell({
        the row runs tight — overflow eats the wordmark instead (see
        NavTopBar). */
     <div ref={rootRef} className="relative shrink-0">
-      {variant === 'rail' ? (
-        <button
-          onClick={toggle}
-          className={`nav-row relative mx-2 flex h-10 w-[calc(100%-16px)] shrink-0 items-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
-            open
-              ? 'bg-white/[0.06] text-zinc-100'
-              : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 active:bg-white/[0.08]'
-          }`}
-          aria-label={ariaLabel}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-        >
-          <span className="relative flex w-12 shrink-0 items-center justify-center">
-            <StrokeIcon d={ICON_PATHS.bell} className="h-[17px] w-[17px]" />
+      <button
+        type="button"
+        onClick={toggle}
+        className={variant === 'rail' ? navRowClass('rail', open) : navIconButtonClass(open)}
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        title={variant === 'icon' ? 'Notifications' : undefined}
+      >
+        {variant === 'rail' ? (
+          <NavRowContent
+            host="rail"
+            icon={
+              <>
+                <NavIcon name="bell" />
+                {/* the count rides the icon only while there is no label
+                    row to carry it */}
+                {unreadCount > 0 && (
+                  <CountBadge
+                    count={unreadCount}
+                    className="nav-collapsed-only absolute -top-1.5 left-[26px]"
+                  />
+                )}
+              </>
+            }
+            label="Notifications"
+            trailing={unreadCount > 0 && <CountBadge count={unreadCount} />}
+          />
+        ) : (
+          <>
+            <NavIcon name="bell" />
             {unreadCount > 0 && (
-              <span className="absolute right-2 top-1 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-accent px-[3px] text-[8px] font-bold leading-none text-black">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
+              <CountBadge
+                count={unreadCount}
+                className="absolute right-0.5 top-1 md:-right-0.5 md:-top-0.5"
+              />
             )}
-          </span>
-          <span className="nav-label-clip">
-            <span className="nav-label text-[10px] tracking-[0.25em]">
-              NOTIFICATIONS
-              {unreadCount > 0 && (
-                <span className="ml-auto pr-4 text-[9px] tracking-[0.1em] text-accent/80">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </span>
-          </span>
-          <span className="nav-tip glass-pop rounded-md px-2.5 py-1.5 text-[9px] tracking-[0.3em] text-zinc-200">
-            NOTIFICATIONS{unreadCount > 0 ? ` · ${unreadCount > 9 ? '9+' : unreadCount}` : ''}
-          </span>
-        </button>
-      ) : (
-        <button
-          onClick={toggle}
-          className={`relative flex items-center justify-center px-2.5 py-[5px] rounded border transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${
-            open
-              ? 'border-zinc-500 bg-white/[0.06] text-zinc-100'
-              : 'border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:bg-white/[0.04] hover:text-zinc-100 active:bg-white/[0.07]'
-          }`}
-          aria-label={ariaLabel}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-        >
-          <StrokeIcon d={ICON_PATHS.bell} className="h-3.5 w-3.5" />
-          {unreadCount > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-accent px-[3px] text-[8px] font-bold leading-none text-black">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
-          )}
-        </button>
-      )}
+          </>
+        )}
+      </button>
 
       {open && (
         <div
           role="dialog"
           aria-label="Notifications"
-          className={`${panelPlacementCls} notif-panel flex flex-col overflow-hidden rounded-2xl`}
+          className={`${panelPlacementCls} notif-panel flex cursor-default flex-col overflow-hidden rounded-2xl font-mono tracking-normal`}
           style={{ animation: panelAnimation }}
         >
           {/* header — title, quiet fresh count, settings shortcut */}

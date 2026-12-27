@@ -8,7 +8,7 @@ export interface NavItemDef {
   /** Active only on an exact pathname match (e.g. /dashboard must not
    *  light up while on /dashboard/achievements). */
   exact?: boolean
-  /** Rendered as a chip in the top-bar variant. Items excluded here stay
+  /** Rendered as a link in the top-bar variant. Items excluded here stay
    *  reachable via the rail, the mobile drawer, and the account menu. */
   topBar?: boolean
   /** Only rendered when the session may open the team console
@@ -16,22 +16,35 @@ export interface NavItemDef {
   teamOnly?: boolean
 }
 
+// App destinations only. Profile is not one of them: it belongs to the account
+// (the account menu in the rail and top bar, the identity row in the drawer).
 export const NAV_ITEMS: NavItemDef[] = [
-  { href: '/profile', label: 'PROFILE', icon: 'pilot' },
-  { href: '/dashboard', label: 'DASHBOARD', icon: 'console', exact: true, topBar: true },
-  { href: '/leaderboard', label: 'LEADERBOARD', icon: 'standings', topBar: true },
-  // SHOP earns a top-bar chip: it is the revenue surface, and its label is
-  // short enough that a third chip still fits the md bar comfortably.
-  { href: '/shop', label: 'SHOP', icon: 'shop', topBar: true },
-  // BAG earns a top-bar chip too: it is the collection page, and its
-  // short label lets a fourth chip fit without crowding the md bar.
-  { href: '/bag', label: 'BAG', icon: 'bag', topBar: true },
+  { href: '/dashboard', label: 'Dashboard', icon: 'console', exact: true, topBar: true },
+  { href: '/leaderboard', label: 'Leaderboard', icon: 'standings', topBar: true },
+  { href: '/shop', label: 'Shop', icon: 'shop', topBar: true },
+  { href: '/bag', label: 'Bag', icon: 'bag', topBar: true },
   // Company accounts, owners, and signed members get /teams (the page
   // adapts: command deck / read-only console / buy page). The roster
   // console at /team stays reachable from the deck. Everyone else never
   // sees the row (visibleNavItems filters it out).
-  { href: '/teams', label: 'TEAM', icon: 'team', exact: true, teamOnly: true }
+  { href: '/teams', label: 'Team', icon: 'team', exact: true, teamOnly: true }
 ]
+
+/** The signed-in user's own profile: the public page when there is a handle
+ *  to build it from, else /profile, which redirects there. */
+export function ownProfileHref(username: string | null | undefined): string {
+  return username ? `/u/${encodeURIComponent(username)}` : '/profile'
+}
+
+export function isOwnProfilePath(
+  pathname: string,
+  username: string | null | undefined
+): boolean {
+  if (pathname === '/profile') return true
+  return (
+    Boolean(username) && pathname.toLowerCase() === ownProfileHref(username).toLowerCase()
+  )
+}
 
 export type TeamNavUser = Pick<
   MeUser,

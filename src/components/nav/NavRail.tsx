@@ -5,10 +5,14 @@
 // lives in a CSS variable flipped by data-nav-exp on <html>, so the rail
 // and the page inset animate from the same source and can never drift.
 //
-// Every row shares one skeleton: a constant 48px icon column plus a
-// clipped label area (.nav-label-clip). Icons never move during the
-// expand/collapse; labels fade/slide inside the clip. Collapsed rows grow
-// a glass tooltip flyout (hidden via CSS while expanded).
+// Every row shares one skeleton (NavRowContent): a constant 48px icon column
+// plus a clipped label area. Icons never move during the expand/collapse;
+// labels fade/slide inside the clip. Collapsed rows grow a tooltip flyout
+// (hidden via CSS while expanded).
+//
+// Top to bottom: who you are and what you reach for (account, search,
+// notifications), where you can go (NAV_ITEMS), and how the app behaves
+// (sync, sound, settings, theme, collapse).
 
 import { useEffect, type MouseEvent } from 'react'
 import Link from 'next/link'
@@ -18,61 +22,48 @@ import { AccountMenu } from '@/components/dashboard-v3/AccountMenu'
 import { NotificationBell } from '@/components/dashboard-v3/NotificationBell'
 import { LiquidMark } from '@/components/brand/LiquidMark'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { animDelay } from '@/components/dashboard-v3/anim'
 import { NavIcon } from './NavIcon'
+import { NavAudioToggle, NavSettingsButton } from './NavQuickControls'
 import { connectionMeta, useNavStatus, type NavStatus } from './NavStatusContext'
 import { useNavPrefs } from './NavPrefsContext'
+import { Keycap, NAV_FOCUS, NavRowContent, NavWordmark, navRowClass } from './navChrome'
 import { isNavItemActive, visibleNavItems, type NavItemDef } from './navItems'
 import { UserSearch } from './UserSearch'
 import type { NavUserState } from './useNavUser'
 
-const ROW_BASE =
-  'nav-row relative mx-2 flex h-10 shrink-0 items-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500'
-const ROW_IDLE =
-  'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] active:bg-white/[0.08]'
-const ROW_ACTIVE = 'text-zinc-50 bg-white/[0.06]'
-
-function RowTip({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="nav-tip glass-pop rounded-md px-2.5 py-1.5 text-[9px] tracking-[0.3em] text-zinc-200">
-      {children}
-    </span>
-  )
-}
-
 function SyncRow({ status }: { status: NavStatus }) {
   const meta = connectionMeta(status.connection)
-  const live = status.connection === 'online'
   return (
     <button
       type="button"
       onClick={status.onSync}
       disabled={status.syncing}
-      className={`${ROW_BASE} ${ROW_IDLE} w-[calc(100%-16px)] disabled:opacity-60`}
+      className={`${navRowClass('rail')} disabled:opacity-60`}
       aria-label={`Sync now (${meta.label.toLowerCase()})`}
     >
-      <span className="relative flex w-12 shrink-0 items-center justify-center">
-        <NavIcon
-          name="sync"
-          className={`h-[17px] w-[17px] ${status.syncing ? 'animate-spin' : ''}`}
-        />
-        {/* dot only while the extension link is live — an always-on status
-            dot reads as an unexplained alert */}
-        {live && (
-          <span className="absolute right-2.5 top-2 h-1.5 w-1.5 rounded-full bg-accent" />
-        )}
-      </span>
-      <span className="nav-label-clip">
-        <span className="nav-label text-[10px] tracking-[0.25em]">
-          {status.syncing ? 'SYNCING…' : 'SYNC'}
-          <span className="ml-auto pr-4 text-[9px] tracking-[0.1em] text-zinc-500">
+      <NavRowContent
+        host="rail"
+        icon={
+          <>
+            <NavIcon
+              name="sync"
+              className={`h-4 w-4 ${status.syncing ? 'animate-spin' : ''}`}
+            />
+            {/* dot only while the extension link is live — an always-on status
+                dot reads as an unexplained alert */}
+            {status.connection === 'online' && (
+              <span className="absolute right-3 top-0 h-1.5 w-1.5 rounded-full bg-ui-ok" />
+            )}
+          </>
+        }
+        label={status.syncing ? 'Syncing…' : 'Sync'}
+        trailing={
+          <span className="text-[11px] font-normal tabular-nums text-ui-ink-3">
             {formatRelative(status.lastSync)}
           </span>
-        </span>
-      </span>
-      <RowTip>
-        SYNC · {meta.label}
-      </RowTip>
+        }
+        tip={`Sync · ${meta.label}`}
+      />
     </button>
   )
 }
@@ -87,9 +78,11 @@ export function NavRail({
   markStill?: boolean
 }) {
   const prefs = useNavPrefs()
-  const pathname = usePathname()
+  const pathname = usePathname() ?? ''
   const status = useNavStatus()
   const expanded = prefs?.expanded ?? false
+  const signedOut = navUser.loaded && !navUser.user
+  const toggleLabel = expanded ? 'Collapse navigation' : 'Expand navigation'
 
   // "[" toggles the rail, Linear/Slack style. Ignored while typing.
   useEffect(() => {
@@ -104,38 +97,34 @@ export function NavRail({
     return () => window.removeEventListener('keydown', onKey)
   }, [prefs])
 
-  // Any click on rail chrome that isn't a link/button toggles the width —
-  // the whole surface is the expand/collapse affordance.
+  // Any click on rail chrome that isn't a control toggles the width — the
+  // whole surface is the expand/collapse affordance. The panels that fly out
+  // of the rail are its DOM children, so clicks inside them don't count.
   const onRailClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement
-    if (target.closest('a, button')) return
+    if (target.closest('a, button, [role="menu"], [role="dialog"]')) return
     prefs?.toggleExpanded()
   }
 
-  // Tier-gated set: TEAM-only rows appear once the session may open
-  // the team console (seesTeamNav) and never for anyone else.
-  const navItems = visibleNavItems(navUser.user)
-
-  const renderItem = (item: NavItemDef, i: number) => {
+  const renderItem = (item: NavItemDef) => {
     const active = isNavItemActive(item, pathname)
     return (
       <Link
         key={item.href}
         href={item.href}
         aria-current={active ? 'page' : undefined}
-        className={`${ROW_BASE} anim-rise ${active ? ROW_ACTIVE : ROW_IDLE}`}
-        style={animDelay(80 + i * 50)}
+        className={navRowClass('rail', active)}
       >
-        {active && (
-          <span className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full bg-accent" />
-        )}
-        <span className="flex w-12 shrink-0 items-center justify-center">
-          <NavIcon name={item.icon} className="h-[17px] w-[17px]" />
-        </span>
-        <span className="nav-label-clip">
-          <span className="nav-label text-[10px] tracking-[0.25em]">{item.label}</span>
-        </span>
-        <RowTip>{item.label}</RowTip>
+        <NavRowContent
+          host="rail"
+          icon={
+            <NavIcon
+              name={item.icon}
+              className={`h-4 w-4 ${active ? 'text-ui-accent-text' : ''}`}
+            />
+          }
+          label={item.label}
+        />
       </Link>
     )
   }
@@ -143,37 +132,36 @@ export function NavRail({
   return (
     <aside
       onClick={onRailClick}
-      className="app-nav-rail app-nav-glass-rail app-nav-enter-left fixed inset-y-0 left-0 z-40 hidden md:flex cursor-pointer flex-col"
+      className="nav-ui app-nav-rail app-nav-enter-left fixed inset-y-0 left-0 z-40 hidden cursor-pointer flex-col md:flex"
       aria-label="Primary navigation"
     >
       {/* wordmark — doubles as the expand/collapse toggle. The liquid-metal
           hive mark holds the icon column in both widths; the "CRIBBLE."
           label slides in beside it when expanded. */}
-      <div className="relative h-14 shrink-0 overflow-hidden border-b border-white/[0.06]">
+      <div className="relative h-14 shrink-0 overflow-hidden">
         <button
           type="button"
           onClick={() => prefs?.toggleExpanded()}
-          aria-label={expanded ? 'Collapse navigation' : 'Expand navigation'}
+          aria-label={toggleLabel}
           aria-expanded={expanded}
-          title="Toggle nav · ["
-          className="absolute inset-0 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-zinc-500"
+          className={`absolute inset-0 text-left ${NAV_FOCUS}`}
         >
           <span className="absolute left-0 top-0 flex h-full w-16 items-center justify-center">
             <LiquidMark size={24} title="Cribble" still={markStill} />
           </span>
-          <span className="nav-wordmark-full absolute left-14 top-0 flex h-full items-center whitespace-nowrap text-sm font-semibold tracking-[0.4em] text-zinc-100">
-            CRIBBLE<span className="text-accent">.</span>
+          <span className="nav-wordmark-full absolute left-14 top-0 flex h-full items-center">
+            <NavWordmark />
           </span>
         </button>
       </div>
 
-      {/* one stack: account · profile · notifications · dashboard ·
-          leaderboard · achievements — no divider, it's all one group */}
-      <nav className="app-nav-rail-body flex min-h-0 flex-1 flex-col gap-1 py-3">
+      {/* Outside the scrolling list below: these three open panels to the
+          right of the rail, and a scroll container would clip them. */}
+      <div className="flex shrink-0 flex-col gap-0.5 pb-2">
         {!navUser.loaded ? (
-          <div className={`${ROW_BASE} pointer-events-none`}>
+          <div className="mx-2 flex h-9 items-center" aria-hidden>
             <span className="flex w-12 shrink-0 items-center justify-center">
-              <span className="h-7 w-7 animate-pulse rounded-full border border-zinc-800 bg-zinc-900" />
+              <span className="h-6 w-6 animate-pulse rounded-full bg-ui-raised" />
             </span>
           </div>
         ) : navUser.user ? (
@@ -184,26 +172,44 @@ export function NavRail({
             variant="rail"
           />
         ) : (
-          <Link href="/login" className={`${ROW_BASE} ${ROW_IDLE}`}>
-            <span className="flex w-12 shrink-0 items-center justify-center text-accent/80">
-              <NavIcon name="signIn" className="h-[17px] w-[17px]" />
-            </span>
-            <span className="nav-label-clip">
-              <span className="nav-label text-[10px] tracking-[0.25em]">SIGN IN</span>
-            </span>
-            <RowTip>SIGN IN</RowTip>
+          <Link href="/login" className={navRowClass('rail')}>
+            <NavRowContent host="rail" icon={<NavIcon name="signIn" />} label="Sign in" />
           </Link>
         )}
-        {renderItem(navItems[0], 1)}
         <UserSearch variant="rail" />
         <NotificationBell variant="rail" placement="side" />
-        {navItems.slice(1).map((item, i) => renderItem(item, i + 3))}
+      </div>
+
+      {/* Tier-gated set: Team appears once the session may open the team
+          console (seesTeamNav) and never for anyone else. */}
+      <nav
+        aria-label="Pages"
+        className="app-nav-rail-body flex min-h-0 flex-1 flex-col gap-0.5 border-t border-ui-line py-2"
+      >
+        {visibleNavItems(navUser.user).map(renderItem)}
       </nav>
 
-      {/* utility cluster */}
-      <div className="shrink-0 space-y-1 border-t border-white/[0.06] py-2">
+      <div className="flex shrink-0 flex-col gap-0.5 border-t border-ui-line py-2">
         {status && <SyncRow status={status} />}
+        <NavAudioToggle host="rail" />
+        <NavSettingsButton host="rail" signedOut={signedOut} />
         <ThemeToggle variant="rail" />
+        <button
+          type="button"
+          onClick={() => prefs?.toggleExpanded()}
+          aria-label={toggleLabel}
+          aria-expanded={expanded}
+          aria-keyshortcuts="["
+          className={navRowClass('rail')}
+        >
+          <NavRowContent
+            host="rail"
+            icon={<NavIcon name="sidebar" />}
+            label="Collapse"
+            trailing={<Keycap>[</Keycap>}
+            tip="Expand · ["
+          />
+        </button>
       </div>
     </aside>
   )
