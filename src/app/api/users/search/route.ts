@@ -45,9 +45,13 @@ export async function GET(request: NextRequest) {
     )
   }
 
+  // People type the "@" they see on result rows — strip one leading "@"
+  // so "@birdabo" searches for "birdabo" (and bare "@" is an empty query).
   const raw = String(request.nextUrl.searchParams.get('q') || '')
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .replace(/^@/, '')
     .trim()
     .slice(0, MAX_QUERY)
 

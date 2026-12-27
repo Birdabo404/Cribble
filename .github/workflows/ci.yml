@@ -105,6 +105,7 @@ jobs:
               }
 
               await expectStatus('/api/user/me', 401)
+              await expectStatus('/api/users/search?q=', 200)
               await expectStatus('/api/device/verify', 400)
               const preflightResponse = await expectStatus('/api/device/verify', 200, {
                 method: 'OPTIONS'
@@ -113,6 +114,77 @@ jobs:
                 preflightResponse.headers.get('access-control-allow-origin')
               if (!allowedOrigin || allowedOrigin === '*') {
                 throw new Error('API preflight response must use a restricted allowed origin')
+              }
+            } finally {
+              server.kill('SIGTERM')
+            }
+          }
+
+          main().catch((error) => {
+            console.error(error)
+            process.exitCode = 1
+          })
+          NODE
+      - name: Smoke test site-locked routes
+        run: |
+          node <<'NODE'
+          const { spawn } = require('node:child_process')
+
+          const baseUrl = 'http://127.0.0.1:3101'
+          const server = spawn(
+            process.execPath,
+            ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '3101'],
+            {
+              stdio: 'inherit',
+              env: { ...process.env, SITE_LOCKED: 'true', NEXT_PUBLIC_SITE_LOCKED: 'true' }
+            }
+          )
+          const sleep = (milliseconds) =>
+            new Promise((resolve) => setTimeout(resolve, milliseconds))
+
+          async function waitForServer() {
+            for (let attempt = 0; attempt < 30; attempt += 1) {
+              try {
+                const response = await fetch(`${baseUrl}/login`)
+                if (response.ok) return
+              } catch {
+                // The server is still starting.
+              }
+              await sleep(1000)
+            }
+            throw new Error('Site-locked server did not become ready')
+          }
+
+          async function main() {
+            try {
+              await waitForServer()
+
+              // Nav search renders on allowlisted shell pages (/leaderboard, /u/*)
+              // and must pass the lock. Empty and bare-"@" queries answer 200
+              // without touching Supabase.
+              for (const path of ['/api/users/search?q=', '/api/users/search?q=%40']) {
+                const response = await fetch(`${baseUrl}${path}`)
+                if (response.status !== 200) {
+                  throw new Error(`${path}: expected 200, received ${response.status}`)
+                }
+                const body = await response.json()
+                if (body.success !== true || !Array.isArray(body.users)) {
+                  throw new Error(`${path}: unexpected body ${JSON.stringify(body)}`)
+                }
+              }
+
+              // Sealed APIs must short-circuit in middleware with a clean 404,
+              // never execute their handler behind x-middleware-next: 1.
+              const sealed = await fetch(`${baseUrl}/api/user/score`)
+              if (sealed.status !== 404 || (await sealed.text()) !== 'Not found') {
+                throw new Error('Locked /api/user/score must return middleware 404 Not found')
+              }
+
+              const preflight = await fetch(`${baseUrl}/api/users/search?q=birdabo`, {
+                method: 'OPTIONS'
+              })
+              if (preflight.status !== 200) {
+                throw new Error(`Locked search preflight: expected 200, received ${preflight.status}`)
               }
             } finally {
               server.kill('SIGTERM')

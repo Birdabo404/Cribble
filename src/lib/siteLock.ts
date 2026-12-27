@@ -95,6 +95,10 @@ export function isAllowedDuringLock(pathname: string, hasSession = false): boole
   if (/^\/api\/feedback\/?$/.test(pathname)) return true
   if (pathname.startsWith('/api/profile/')) return true
   if (pathname === '/api/leaderboard' || pathname.startsWith('/api/leaderboard/')) return true
+  // Nav user search renders on allowlisted shell pages (/leaderboard, /u/*)
+  // and exposes only public leaderboard-style identity fields behind the
+  // standard API rate limit. Exact lane: nothing else under /api/users… opens.
+  if (/^\/api\/users\/search\/?$/.test(pathname)) return true
   // ShareCard renders remote avatars through this same-origin proxy.
   // Blocking it while /leaderboard remains public makes html-to-image
   // reject the entire card, breaking copy, download, and POST ON X.
