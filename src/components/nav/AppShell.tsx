@@ -62,36 +62,20 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }}
               />
               <AppNav />
-              {/* The arena's fixed streak layers, hoisted out of
-                  LeaderboardClient: position:fixed dies inside the
-                  transformed scroll-friction content below, so the
-                  leaderboard's instance must live at shell level.
+              {/* The arena's fixed streak layers live at shell level.
                   Route-gated — other pages don't pay for it (the
-                  dashboard keeps its own in-page instance; it never
-                  scroll-smooths). */}
+                  dashboard keeps its own in-page instance). */}
               {pathname === '/leaderboard' && <AsteroidShower />}
-              {/* Stable scroll-friction boundary: LeaderboardScrollRuntime
-                  mounts a GSAP ScrollSmoother on these two divs while
-                  /leaderboard is on stage. Inert, style-free wrappers on
-                  every other route — no positioning, no stacking context —
-                  so nothing else changes. Everything that must stay
-                  position:fixed (nav, backdrops, asteroids, portaled
-                  modals) sits OUTSIDE; the billboard stays INSIDE so its
-                  expand keeps pushing page content down in-flow. */}
-              <div id="app-flow-wrapper">
-                <div id="app-flow-content">
-                  <div className="app-nav-inset relative z-10">
-                    {/* first in-flow child so the banner pushes page content down;
-                        self-gates by pathname (dashboard/leaderboard) + frequency cap.
-                        Stays on the canvas, above the profile's paper wrapper: it only
-                        ever crosses a profile route mid-collapse, in its own chrome. */}
-                    <BillboardTicker />
-                    {/* Style-free on every other route. On profile routes .pf-page
-                        paints the paper around the record and fills the viewport
-                        under the nav (min-height in globals.css) on short pages. */}
-                    <div className={profileRoute ? 'pf-page' : undefined}>{children}</div>
-                  </div>
-                </div>
+              <div className="app-nav-inset relative z-10">
+                {/* first in-flow child so the banner pushes page content down;
+                    self-gates by pathname (dashboard/leaderboard) + frequency cap.
+                    Stays on the canvas, above the profile's paper wrapper: it only
+                    ever crosses a profile route mid-collapse, in its own chrome. */}
+                <BillboardTicker />
+                {/* Style-free on every other route. On profile routes .pf-page
+                    paints the paper around the record and fills the viewport
+                    under the nav (min-height in globals.css) on short pages. */}
+                <div className={profileRoute ? 'pf-page' : undefined}>{children}</div>
               </div>
             </div>
             {/* fixed lower-right VFD readout; self-gates on playback state */}

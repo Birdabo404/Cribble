@@ -73,7 +73,6 @@ import {
 import { CrtAttract, HeroTitle } from '@/components/leaderboard/CrtAttract'
 import { CrtToggle } from '@/components/leaderboard/CrtToggle'
 import { CursorClaimPrompt } from '@/components/leaderboard/CursorClaimPrompt'
-import { LeaderboardScrollRuntime } from '@/components/leaderboard/LeaderboardScrollRuntime'
 import { PlayerCard, type ChaseInfo } from '@/components/leaderboard/PlayerCard'
 import { RankAvatar } from '@/components/leaderboard/RankRegalia'
 import { TeamBoard } from '@/components/leaderboard/TeamBoard'
@@ -456,12 +455,6 @@ function LeaderboardArena() {
     <>
       <BurnStyles />
 
-      {/* Scroll friction (desktop fine-pointer only; native fallback
-          otherwise). The asteroid shower that used to render here is
-          hoisted to AppShell — its fixed layers must stay outside the
-          smoothed content. */}
-      <LeaderboardScrollRuntime />
-
       <div
         className={`page-zoom-out lb4-root relative mx-auto max-w-6xl px-4 sm:px-6 pb-16 pt-6 ${
           selected || claimPromptOpen || joinOptInOpen ? 'lb4-freeze' : ''
@@ -642,12 +635,8 @@ function LeaderboardArena() {
             )}
 
             {/* ---------- sticky YOU bar ---------- */}
-            {/* data-lb-dock: while the scroll smoother is live, CSS sticky
-                can't work inside the transformed content, so the runtime
-                docks this bar itself (see LeaderboardScrollRuntime). */}
             {me && (
               <div
-                data-lb-dock
                 className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mt-4"
               >
                 {meScoped ? (

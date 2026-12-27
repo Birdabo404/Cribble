@@ -5,9 +5,7 @@
 // or the recruit line when they have no most-used AI yet. A machine
 // ranked past the top 25 still gets its line (rank, score, gain) but the
 // strip reads as a readout, not a jump — there is no row to land on.
-// data-lb-dock keeps the LeaderboardScrollRuntime docking contract
-// (per-frame translate while the smoother is live; CSS sticky is the
-// native fallback). Near-opaque bg, no blur: the strip re-samples nothing.
+// Near-opaque bg, no blur: the strip re-samples nothing.
 
 import { formatNumber } from '@/components/dashboard-v2/format'
 import { padRank, TOP_N } from '@/components/leaderboard/ai/aiBoardState'
@@ -47,7 +45,6 @@ export function AiDock({ tool, org, onJump }: AiDockProps) {
 
   return (
     <div
-      data-lb-dock
       className="aib-dock sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20"
     >
       {tool && listed ? (

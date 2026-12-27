@@ -45,7 +45,6 @@ import { CrtToggle } from '@/components/leaderboard/CrtToggle'
 import { cursorProfileUrl } from '@/components/leaderboard/crtFeeds'
 import { CursorBoard } from '@/components/leaderboard/CursorBoard'
 import { useCrtHidden } from '@/components/leaderboard/useCrtHidden'
-import { leaderboardScrollTo } from '@/components/leaderboard/LeaderboardScrollRuntime'
 import {
   STAT_BAR_GRID_CLS,
   STAT_ICON_SIZE
@@ -521,7 +520,10 @@ function CliTokenBoard({
       const el = myRowRef.current
       if (!el) return // the row's page hasn't committed yet — the next commit retries
       pendingJump.current = null
-      leaderboardScrollTo(el, !motionReduced())
+      el.scrollIntoView({
+        behavior: !motionReduced() ? 'smooth' : 'auto',
+        block: 'center'
+      })
       igniteRow(el)
     },
     { scope: rootRef, dependencies: [paged, jumpNonce] }
