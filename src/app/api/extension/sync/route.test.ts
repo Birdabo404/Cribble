@@ -726,7 +726,7 @@ describe('POST /api/extension/sync — deferred referral grant', () => {
     bindActiveDevice()
     // Retry path succeeds: the referrer's total_score just moved, so the
     // board snapshot must be re-diffed even though processed === 0.
-    vi.mocked(maybeGrantReferralReward).mockResolvedValueOnce(1500)
+    vi.mocked(maybeGrantReferralReward).mockResolvedValueOnce(1600)
 
     const response = await POST(
       makeSyncRequest({ userId: NEW_USER, token: 'new-account-token', events: [] })

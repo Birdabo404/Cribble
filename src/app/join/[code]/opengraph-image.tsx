@@ -4,6 +4,7 @@ import { ImageResponse } from 'next/og'
 import { formatScore } from '@/components/dashboard-v2/format'
 import { inviteKeyCells, normalizeInviteCode } from '@/lib/inviteCodes'
 import { gateProfileForViewer, loadPublicProfile } from '@/lib/publicProfile'
+import { REFERRAL_POINTS } from '@/lib/referralConfig'
 import { createServiceClient } from '@/lib/supabaseServer'
 
 // Share card for /join/CODE — the unfurl crawlers actually render.
@@ -957,7 +958,7 @@ export default async function OpengraphImage({
               ...pixelFamily
             }}
           >
-            +1,500
+            {`+${REFERRAL_POINTS.toLocaleString('en-US')}`}
           </div>
           <div
             style={{

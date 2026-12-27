@@ -1,24 +1,25 @@
-// Referral invite system (migration 026). Every user can mint one
-// personal invite code (kind='referral'); when a recruit's extension
+// Referral invite system (migrations 026 and 078). Every user can mint
+// one personal invite code (kind='referral'); when a recruit's extension
 // first syncs real activity the referrer earns REFERRAL_POINTS of
-// bonus_score, capped at REFERRAL_CAP point-carrying rewards. All
+// bonus_score, capped at REFERRAL_CAP point-carrying rewards per season.
+// grant_referral_reward picks the season itself, inside its lock. All
 // writes go through the service-role client.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { applyEventsUserEq } from './eventsIdentity'
 import { generateInviteCode } from './inviteCodes'
 import { insertMissingNotifications } from './notifications'
+import { REFERRAL_CAP, REFERRAL_POINTS } from './referralConfig'
 
-export const REFERRAL_POINTS = 1_500
-export const REFERRAL_CAP = 10
+export { REFERRAL_CAP, REFERRAL_POINTS }
 
-/** Effectively unlimited — one code serves every recruit a user lands. */
+/** Effectively unlimited: one code serves every recruit a user lands. */
 const REFERRAL_MAX_USES = 1_000_000
 
 export interface ReferralCode {
   id: number
   code: string
-  /** Lifetime redemptions — atomically bumped by redeem_invite_code (migration 008). */
+  /** Lifetime redemptions, atomically bumped by redeem_invite_code (migration 008). */
   useCount: number
 }
 
@@ -114,7 +115,7 @@ function unwrapInviteEmbed(embed: unknown): RedeemedInvite | null {
 export interface MaybeGrantReferralRewardOptions {
   /**
    * Whether the sync that triggered this call stored new events_raw rows.
-   * When false, the grant first requires activity to already exist — that
+   * When false, the grant first requires activity to already exist. That
    * is the retry path for a grant a previous sync missed, while a bare
    * handshake (no stored events at all) stays unrewarded.
    */
@@ -129,7 +130,7 @@ export interface MaybeGrantReferralRewardOptions {
  * not-yet-rewarded users on a no-ingest sync pay for the events_raw
  * existence probe. Returns the points recorded by a grant that happened
  * NOW (0 when the referrer's cap ate the reward), or null when nothing
- * was newly granted. Never throws — same convention as
+ * was newly granted. Never throws, same convention as
  * evaluateScoreNotifications.
  */
 export async function maybeGrantReferralReward(
@@ -175,7 +176,7 @@ export async function maybeGrantReferralReward(
       // would silently match nothing (or error) there.
       const probe = supabase.from('events_raw').select('id').limit(1)
       const { query: scopedProbe, column } = await applyEventsUserEq(supabase, probe, userId)
-      // No usable identity column means we cannot prove activity — treat
+      // No usable identity column means we cannot prove activity, so treat
       // as no events rather than granting blind.
       if (!column) return null
       const { data: activityRows, error: activityError } = await scopedProbe
@@ -197,7 +198,7 @@ export async function maybeGrantReferralReward(
       console.error('[Referrals] Reward grant failed:', grantError)
       return null
     }
-    // NULL means another sync already granted this reward — nothing to say.
+    // NULL means another sync already granted this reward, so there is nothing to say.
     if (awarded === null || awarded === undefined) return null
 
     const points = Number(awarded)
@@ -226,15 +227,15 @@ export async function maybeGrantReferralReward(
         points > 0
           ? {
               type: 'social',
-              title: `+${points} PTS — RECRUIT ACTIVATED`,
-              body: `${handle} joined through your invite and synced their first activity.`,
+              title: `+${points.toLocaleString('en-US')} PTS · RECRUIT ACTIVATED`,
+              body: `${handle} joined with your link and synced their first activity.`,
               data,
               dedupeKey: `referral_reward_${userId}`
             }
           : {
               type: 'social',
-              title: 'RECRUIT ACTIVATED — CAP REACHED',
-              body: `${handle} joined through your invite, but your ${REFERRAL_CAP} reward slots are already claimed.`,
+              title: 'RECRUIT ACTIVATED · CAP REACHED',
+              body: `${handle} joined with your link and synced their first activity. You already earned all ${REFERRAL_CAP} rewards this season, so this one adds no points.`,
               data,
               dedupeKey: `referral_reward_${userId}`
             }
