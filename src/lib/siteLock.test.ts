@@ -41,3 +41,13 @@ describe('isAllowedDuringLock — signing in', () => {
     expect(isAllowedDuringLock('/signup/other')).toBe(false)
   })
 })
+
+describe('isAllowedDuringLock — nav user search', () => {
+  it('opens the user search lane behind allowlisted nav pages, and nothing adjacent', () => {
+    expect(isAllowedDuringLock('/api/users/search')).toBe(true)
+    expect(isAllowedDuringLock('/api/users/search/')).toBe(true)
+    expect(isAllowedDuringLock('/api/users/search/extra')).toBe(false)
+    expect(isAllowedDuringLock('/api/users')).toBe(false)
+    expect(isAllowedDuringLock('/api/users/')).toBe(false)
+  })
+})

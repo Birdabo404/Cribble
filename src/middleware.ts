@@ -3,17 +3,21 @@ import { canonicalizeJoinPathname } from '@/lib/joinPath'
 import { isAllowedDuringLock, isSiteLocked } from '@/lib/siteLock'
 
 export function middleware(request: NextRequest) {
-  // Create response
-  const response = NextResponse.next()
+  // Plain headers, NOT NextResponse.next().headers: NextResponse.next()
+  // stamps x-middleware-next: 1, and copying that onto a terminal 404 /
+  // rewrite / redirect / preflight tells Next's router to keep going to the
+  // matched route handler instead of short-circuiting — which ran sealed
+  // APIs under the lock's 404 status and returned the handler's JSON body.
+  const headers = new Headers()
   const pathname = request.nextUrl.pathname
   const isApiRoute = pathname.startsWith('/api/')
 
   // Security Headers
-  response.headers.set('X-Frame-Options', 'DENY')
-  response.headers.set('X-Content-Type-Options', 'nosniff')
-  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
-  response.headers.set('X-XSS-Protection', '1; mode=block')
-  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  headers.set('X-Frame-Options', 'DENY')
+  headers.set('X-Content-Type-Options', 'nosniff')
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  headers.set('X-XSS-Protection', '1; mode=block')
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
 
   // CSP Header (Content Security Policy)
   // 'unsafe-eval' is only needed by Next.js dev tooling (fast refresh /
@@ -41,7 +45,7 @@ export function middleware(request: NextRequest) {
     "frame-ancestors 'none'"
   ].join('; ')
 
-  response.headers.set('Content-Security-Policy', csp)
+  headers.set('Content-Security-Policy', csp)
 
   // /JOIN/CODE (any casing) → /join/CODE so the invite page matches and
   // the site-lock allowlist sees the canonical path. Do this before the
@@ -50,7 +54,7 @@ export function middleware(request: NextRequest) {
   if (canonicalJoin) {
     const url = request.nextUrl.clone()
     url.pathname = canonicalJoin
-    return NextResponse.redirect(url, { status: 308, headers: response.headers })
+    return NextResponse.redirect(url, { status: 308, headers })
   }
 
   // CORS for API routes
@@ -58,10 +62,10 @@ export function middleware(request: NextRequest) {
     const allowedOrigin = process.env.NODE_ENV === 'production'
       ? (process.env.NEXT_PUBLIC_DOMAIN || 'https://cribble.dev')
       : 'http://localhost:3000'
-    response.headers.set('Access-Control-Allow-Origin', allowedOrigin)
-    response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS')
-    response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-cron-secret')
-    response.headers.set('Access-Control-Max-Age', '86400')
+    headers.set('Access-Control-Allow-Origin', allowedOrigin)
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS')
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-cron-secret')
+    headers.set('Access-Control-Max-Age', '86400')
   }
 
   const locked = isSiteLocked()
@@ -73,14 +77,14 @@ export function middleware(request: NextRequest) {
   if (pathname === '/' && hasSession) {
     const url = request.nextUrl.clone()
     url.pathname = '/profile'
-    return NextResponse.redirect(url, { status: 307, headers: response.headers })
+    return NextResponse.redirect(url, { status: 307, headers })
   }
 
   const allowedDuringLock = isAllowedDuringLock(pathname, hasSession)
 
   if (locked && !allowedDuringLock) {
     if (isApiRoute) {
-      return new NextResponse('Not found', { status: 404, headers: response.headers })
+      return new NextResponse('Not found', { status: 404, headers })
     }
 
     // Locked sectors render a void screen in place — the URL is preserved
@@ -89,15 +93,17 @@ export function middleware(request: NextRequest) {
     // would open get the sign-in wall; everything else is under works.
     const url = request.nextUrl.clone()
     url.pathname = isAllowedDuringLock(pathname, true) ? '/restricted' : '/maintenance'
-    return NextResponse.rewrite(url, { headers: response.headers })
+    return NextResponse.rewrite(url, { headers })
   }
 
   // Handle preflight requests
   if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: response.headers })
+    return new Response(null, { status: 200, headers })
   }
 
-  return response
+  // Pass-through: NextResponse.next() adds x-middleware-next: 1 on its own
+  // header copy only; `headers` stays clean for every branch above.
+  return NextResponse.next({ headers })
 }
 
 export const config = {

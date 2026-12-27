@@ -129,7 +129,7 @@ export function NavTopBar({
                 (profiles + leaderboard). md+ only: mobile searches from the
                 drawer instead. */}
             {isUserSearchRoute(pathname) && (
-              <UserSearch variant="icon" className="hidden md:block" />
+              <UserSearch variant="chip" className="hidden md:block" />
             )}
 
             <div className="hidden items-center gap-0.5 md:flex">

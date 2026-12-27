@@ -2,7 +2,8 @@
 
 // User search for the nav shell — the X-style "find people" box.
 // One component, three skins matching the chrome it lives in:
-//   icon   → icon button in the top bar, panel with the input inside
+//   chip   → button in the top bar, dropdown panel with the input inside
+//            (`icon` is accepted as an alias from the nav-shell rename)
 //   rail   → command-rail row, panel flies out to the right
 //   drawer → mobile-drawer row, input + results expand in normal flow
 //            (the 280px drawer can't host a floating ~320px panel)
@@ -22,7 +23,7 @@ import type { UserSearchResult } from '@/types/profile'
 
 const DEBOUNCE_MS = 250
 
-/** The top bar shows the search button only where finding a person is the
+/** The top bar shows the search chip only where finding a person is the
  * page's job: your own profile, public profiles (/u/…) and the
  * leaderboard. Everywhere else the bar stays clean — the rail keeps its
  * always-on search row for the rest of the app. */
@@ -37,6 +38,13 @@ export function isUserSearchRoute(pathname: string): boolean {
 
 type SearchPhase = 'idle' | 'searching' | 'done' | 'error'
 
+/** Strip one leading "@" ("@birdabo" → "birdabo") and surrounding space so
+ * both the fetch URL and the empty/searching prompts treat "@birdabo" and
+ * "birdabo" identically, and a bare "@" stays idle. */
+function normalizeSearchQuery(query: string): string {
+  return query.trim().replace(/^@/, '').trim()
+}
+
 function useUserSearchQuery() {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<UserSearchResult[]>([])
@@ -44,33 +52,45 @@ function useUserSearchQuery() {
   const seq = useRef(0)
 
   useEffect(() => {
-    const q = query.trim()
+    const q = normalizeSearchQuery(query)
     const id = ++seq.current
     if (!q) {
       setResults([])
       setPhase('idle')
       return
     }
+
+    const controller = new AbortController()
     setPhase('searching')
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/users/search?q=${encodeURIComponent(q)}`, {
           credentials: 'include',
-          cache: 'no-store'
+          cache: 'no-store',
+          signal: controller.signal
         })
-        if (id !== seq.current) return
+        if (controller.signal.aborted || id !== seq.current) return
         if (!res.ok) throw new Error('search failed')
         const data = await res.json()
-        if (id !== seq.current) return
+        if (controller.signal.aborted || id !== seq.current) return
         setResults(Array.isArray(data.users) ? (data.users as UserSearchResult[]) : [])
         setPhase('done')
-      } catch {
+      } catch (err) {
+        // Aborted on a new keystroke, clear-to-empty, or unmount: never
+        // overwrite the current phase with a cancelled request's error.
+        if (controller.signal.aborted || (err as { name?: string } | null)?.name === 'AbortError') {
+          return
+        }
         if (id !== seq.current) return
         setResults([])
         setPhase('error')
       }
     }, DEBOUNCE_MS)
-    return () => clearTimeout(timer)
+
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
   }, [query])
 
   return { query, setQuery, results, phase }
@@ -99,7 +119,7 @@ function ResultRows({
   onHover: (index: number) => void
   onNavigate: () => void
 }) {
-  const q = query.trim()
+  const q = normalizeSearchQuery(query)
 
   if (!q) return <PanelStatus>Search by handle or display name</PanelStatus>
   if (phase === 'error') return <PanelStatus>Search is unavailable right now</PanelStatus>
@@ -156,7 +176,7 @@ export function UserSearch({
   className = '',
   enabled = true
 }: {
-  variant: 'icon' | 'rail' | 'drawer'
+  variant: 'chip' | 'rail' | 'drawer' | 'icon'
   className?: string
   /** Lets host chrome that stays mounted while hidden (the mobile drawer
    * slides offscreen but never unmounts) park this instance: the panel
@@ -170,9 +190,18 @@ export function UserSearch({
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => setActiveIndex(0), [results])
+
+  // Focus lives in an effect on `open`, never inside a setState updater
+  // (StrictMode double-invokes updaters) or a rAF callback (which can fire
+  // after the panel already closed again). Click and "/" both go through
+  // setOpen(true), so both land focus here once the input is committed.
+  useEffect(() => {
+    if (open) inputRef.current?.focus()
+  }, [open])
 
   // Navigation landed somewhere new — put the panel away.
   useEffect(() => {
@@ -191,9 +220,12 @@ export function UserSearch({
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // Fallback for Escape while focus sits outside rootRef; events inside
+      // search are already handled on rootRef's onKeyDown below.
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault()
         setOpen(false)
-        inputRef.current?.blur()
+        triggerRef.current?.focus()
       }
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -205,8 +237,8 @@ export function UserSearch({
   }, [open])
 
   // "/" jumps to search, X-style. Several variants can be mounted at
-  // once (top bar + rail + drawer); only the one actually rendered —
-  // and not parked by its host — reacts.
+  // once (top bar + rail + drawer); only the one actually rendered — and
+  // not parked by its host — reacts.
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
@@ -217,16 +249,31 @@ export function UserSearch({
       if (!root || root.getClientRects().length === 0) return
       e.preventDefault()
       setOpen(true)
-      requestAnimationFrame(() => inputRef.current?.focus())
+      // Already open: no [open] transition fires, so focus directly.
+      if (open) inputRef.current?.focus()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [enabled])
+  }, [enabled, open])
 
   const closeAfterNavigate = useCallback(() => {
     setOpen(false)
     inputRef.current?.blur()
   }, [])
+
+  // Handle Escape on the root container (React onKeyDown bubbles to the root
+  // div before native window listeners), never only on window: NavDrawer
+  // registers its window Escape listener when the drawer opens — earlier than
+  // a search opened afterwards — so handling on root stops propagation before
+  // NavDrawer's listener can close the whole drawer. Focus returns to the
+  // trigger like the other nav disclosures (AccountMenu).
+  const onRootKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!open || e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
 
   const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
@@ -245,11 +292,7 @@ export function UserSearch({
     }
   }
 
-  const toggle = () => {
-    const next = !open
-    setOpen(next)
-    if (next) requestAnimationFrame(() => inputRef.current?.focus())
-  }
+  const toggle = () => setOpen((v) => !v)
 
   const triggerProps = {
     type: 'button' as const,
@@ -296,8 +339,8 @@ export function UserSearch({
   // with it, since a 280px slide-over has no room to anchor a flyout.
   if (variant === 'drawer') {
     return (
-      <div ref={rootRef} className={className}>
-        <button {...triggerProps} className={navRowClass('drawer', open)}>
+      <div ref={rootRef} onKeyDown={onRootKeyDown} className={className}>
+        <button {...triggerProps} ref={triggerRef} className={navRowClass('drawer', open)}>
           <NavRowContent host="drawer" icon={<NavIcon name="search" />} label="Search" />
         </button>
         {open && (
@@ -311,9 +354,10 @@ export function UserSearch({
 
   const rail = variant === 'rail'
   return (
-    <div ref={rootRef} className={`relative shrink-0 ${className}`}>
+    <div ref={rootRef} onKeyDown={onRootKeyDown} className={`relative shrink-0 ${className}`}>
       <button
         {...triggerProps}
+        ref={triggerRef}
         aria-haspopup="dialog"
         title={rail ? undefined : 'Search · /'}
         className={rail ? navRowClass('rail', open) : navIconButtonClass(open)}

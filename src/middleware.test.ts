@@ -253,3 +253,85 @@ describe('middleware site lock', () => {
     expect(response.headers.get('x-frame-options')).toBe('DENY')
   })
 })
+
+describe('middleware control headers and user search lane', () => {
+  beforeEach(() => {
+    vi.stubEnv('SITE_LOCKED', 'false')
+    vi.stubEnv('NEXT_PUBLIC_SITE_LOCKED', 'false')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  const request = (path: string, init?: ConstructorParameters<typeof NextRequest>[1]) =>
+    new NextRequest(`https://cribble.dev${path}`, init)
+
+  it('keeps /api/users/search reachable while locked so the nav shell works', () => {
+    vi.stubEnv('SITE_LOCKED', '1')
+
+    for (const path of ['/api/users/search?q=birdabo', '/api/users/search/']) {
+      const response = middleware(request(path))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('x-middleware-rewrite')).toBeNull()
+      expect(response.headers.get('x-middleware-next')).toBe('1')
+      expect(response.headers.get('access-control-allow-origin')).toBeTruthy()
+    }
+
+    // Adjacent namespaces stay sealed.
+    expect(middleware(request('/api/users/other')).status).toBe(404)
+    expect(middleware(request('/api/users/search/extra')).status).toBe(404)
+  })
+
+  it('never leaks x-middleware-next onto terminal lock 404 responses', () => {
+    vi.stubEnv('SITE_LOCKED', '1')
+
+    const response = middleware(request('/api/user/score'))
+
+    expect(response.status).toBe(404)
+    // x-middleware-next tells Next.js to keep routing to the matched handler,
+    // which executes the locked API and stamps its own body/status over the
+    // middleware's 404. Only NextResponse.next() pass-throughs may carry it.
+    expect(response.headers.get('x-middleware-next')).toBeNull()
+    expect(response.headers.get('x-frame-options')).toBe('DENY')
+    expect(response.headers.get('access-control-allow-origin')).toBeTruthy()
+  })
+
+  it('never leaks x-middleware-next onto OPTIONS preflight responses', () => {
+    vi.stubEnv('SITE_LOCKED', '1')
+
+    const allowed = middleware(request('/api/users/search', { method: 'OPTIONS' }))
+    expect(allowed.status).toBe(200)
+    expect(allowed.headers.get('x-middleware-next')).toBeNull()
+    expect(allowed.headers.get('access-control-allow-origin')).toBeTruthy()
+
+    vi.stubEnv('SITE_LOCKED', 'false')
+    const unlocked = middleware(request('/api/user/score', { method: 'OPTIONS' }))
+    expect(unlocked.status).toBe(200)
+    expect(unlocked.headers.get('x-middleware-next')).toBeNull()
+
+    // Sealed APIs stay closed to preflight too, with a clean 404.
+    vi.stubEnv('SITE_LOCKED', '1')
+    const locked = middleware(request('/api/user/score', { method: 'OPTIONS' }))
+    expect(locked.status).toBe(404)
+    expect(locked.headers.get('x-middleware-next')).toBeNull()
+  })
+
+  it('never leaks x-middleware-next onto lock rewrites or redirects', () => {
+    vi.stubEnv('SITE_LOCKED', '1')
+
+    const rewrite = middleware(request('/roadmap'))
+    expect(rewrite.headers.get('x-middleware-rewrite')).toBeTruthy()
+    expect(rewrite.headers.get('x-middleware-next')).toBeNull()
+
+    const canonical = middleware(request('/JOIN/CRIB-THDM-AVQZ'))
+    expect(canonical.status).toBe(308)
+    expect(canonical.headers.get('x-middleware-next')).toBeNull()
+
+    const home = middleware(
+      request('/', { headers: { cookie: 'cribble_session=beta-tester' } })
+    )
+    expect(home.status).toBe(307)
+    expect(home.headers.get('x-middleware-next')).toBeNull()
+  })
+})

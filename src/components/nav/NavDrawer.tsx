@@ -62,7 +62,9 @@ export function NavDrawer({
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      // Let a nested overlay that already handled Escape (the search box)
+      // consume it instead of closing the whole drawer underneath it.
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
     window.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
