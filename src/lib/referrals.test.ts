@@ -258,7 +258,7 @@ describe('maybeGrantReferralReward', () => {
     expect(applyEventsUserEqMock).not.toHaveBeenCalled()
     expect(insertMissingNotificationsMock).toHaveBeenCalledWith(db.supabase, 7, [
       expect.objectContaining({
-        title: `+${REFERRAL_POINTS} PTS — RECRUIT ACTIVATED`,
+        title: '+1,600 PTS · RECRUIT ACTIVATED',
         dedupeKey: 'referral_reward_42'
       })
     ])
@@ -397,7 +397,10 @@ describe('maybeGrantReferralReward', () => {
 
     expect(awarded).toBe(0)
     expect(insertMissingNotificationsMock).toHaveBeenCalledWith(db.supabase, 7, [
-      expect.objectContaining({ title: 'RECRUIT ACTIVATED — CAP REACHED' })
+      expect.objectContaining({
+        title: 'RECRUIT ACTIVATED · CAP REACHED',
+        body: expect.stringContaining('all 25 rewards this season')
+      })
     ])
   })
 

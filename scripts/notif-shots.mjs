@@ -66,8 +66,8 @@ const FEED = [
   {
     id: 1,
     type: 'social',
-    title: '+1500 PTS — RECRUIT ACTIVATED',
-    body: '@karpathy joined through your invite and synced their first activity.',
+    title: '+1,600 PTS · RECRUIT ACTIVATED',
+    body: '@karpathy joined with your link and synced their first activity.',
     data: { kind: 'referral' },
     read_at: null,
     created_at: iso(4 * MIN)
