@@ -60,6 +60,13 @@ import {
   type WelcomeProgress
 } from '@/components/welcome/welcomeProgress'
 import {
+  WELCOME_AMBIENCE_VOLUME,
+  createWelcomeVoiceSession,
+  isWelcomeAudioMuteKey,
+  readWelcomeAudioMuted,
+  type WelcomeVoiceSession
+} from '@/components/welcome/welcomeAudio'
+import {
   countsBrowserTime,
   handoffKind,
   introDestination
@@ -226,10 +233,12 @@ export default function WelcomePage() {
   // before it reloaded: both intro timers then skip the brand moment.
   const fastResumeRef = useRef(false)
   const [reconnecting, setReconnecting] = useState(false)
+  const [audioMuted, setAudioMuted] = useState(false)
   // When the intro was first painted — the safety timer below measures its
   // remaining minimum against this.
   const introStartedAtRef = useRef(Date.now())
   const ambienceAudioRef = useRef<HTMLAudioElement | null>(null)
+  const voiceSessionRef = useRef<WelcomeVoiceSession | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const swapRef = useRef<HTMLDivElement>(null)
   // One detection loop for the whole page: the intro verdict and the
@@ -319,7 +328,7 @@ export default function WelcomePage() {
     // the dashboard. The src is attached on the first play attempt below.
     const ambience = new Audio()
     ambience.loop = true
-    ambience.volume = 0.32
+    ambience.volume = WELCOME_AMBIENCE_VOLUME
     ambience.preload = 'none'
     ambienceAudioRef.current = ambience
     return () => {
@@ -341,6 +350,32 @@ export default function WelcomePage() {
       })
     }
   }, [stage])
+
+  // Stored audio mute flags (Appearance → Sound), kept in step across tabs.
+  useEffect(() => {
+    const syncMuted = () => setAudioMuted(readWelcomeAudioMuted())
+    syncMuted()
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || isWelcomeAudioMuteKey(event.key)) syncMuted()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  // One voice session per visit; it owns its Audio element and any pending
+  // gesture listeners, and disposes both on unmount.
+  useEffect(() => {
+    const session = createWelcomeVoiceSession({
+      createAudio: () => new Audio(),
+      getAmbience: () => ambienceAudioRef.current,
+      target: window
+    })
+    voiceSessionRef.current = session
+    return () => {
+      session.dispose()
+      if (voiceSessionRef.current === session) voiceSessionRef.current = null
+    }
+  }, [])
 
   // Read once, before the intro timers below are armed (effect order), and
   // before paint, so the reload doesn't replay the greeting.
@@ -473,12 +508,10 @@ export default function WelcomePage() {
     [goTo]
   )
 
-  // Where the user goes once the intro settles. Resume beats replay: a
-  // reload mid-flow restores the saved answers and lands back on the saved
-  // stage. Dev mode replays from scratch — except after a reload the
-  // extension stage triggered itself (fastResume), which has to land back
-  // on the stage or the reconnect could never be exercised with ?dev=1.
-  const leaveIntro = useCallback(() => {
+  // Shared routing verdict for leaving the intro. The voice session reads
+  // the same decision so it never greets an already-onboarded visitor who
+  // is about to bounce straight out of /welcome.
+  const resolveIntroRoute = useCallback(() => {
     const saved = loadWelcomeProgress()
     // A saved extension stage is only real while the store listing is live.
     const resumable =
@@ -497,6 +530,24 @@ export default function WelcomePage() {
         EXTENSION_STEP_ENABLED && countsBrowserTime(accountType, effectiveCountMode),
       signalVerified
     })
+    return { destination, resumable }
+  }, [
+    alreadyOnboarded,
+    devMode,
+    verdict,
+    onPhone,
+    accountType,
+    effectiveCountMode,
+    signalVerified
+  ])
+
+  // Where the user goes once the intro settles. Resume beats replay: a
+  // reload mid-flow restores the saved answers and lands back on the saved
+  // stage. Dev mode replays from scratch — except after a reload the
+  // extension stage triggered itself (fastResume), which has to land back
+  // on the stage or the reconnect could never be exercised with ?dev=1.
+  const leaveIntro = useCallback(() => {
+    const { destination, resumable } = resolveIntroRoute()
     switch (destination) {
       case 'questions':
         goTo('mode')
@@ -517,18 +568,22 @@ export default function WelcomePage() {
         return exhaustive
       }
     }
-  }, [
-    alreadyOnboarded,
-    devMode,
-    verdict,
-    onPhone,
-    accountType,
-    effectiveCountMode,
-    signalVerified,
-    finish,
-    goTo,
-    resumeFrom
-  ])
+  }, [resolveIntroRoute, finish, goTo, resumeFrom])
+
+  // Feed route + mute state into the one-per-visit voice session. It starts
+  // once on the intro moment, or once on the first gesture on /welcome if
+  // autoplay rejected the initial attempt.
+  useEffect(() => {
+    const session = voiceSessionRef.current
+    if (!session) return
+    session.update({
+      stage,
+      reconnecting: reconnecting || fastResumeRef.current,
+      statusKnown,
+      destination: statusKnown ? resolveIntroRoute().destination : null,
+      muted: audioMuted || readWelcomeAudioMuted()
+    })
+  }, [stage, statusKnown, reconnecting, audioMuted, resolveIntroRoute])
 
   // After the intro moment, branch on onboarding status + gate verdict.
   // A self-triggered resume skips the moment entirely.
