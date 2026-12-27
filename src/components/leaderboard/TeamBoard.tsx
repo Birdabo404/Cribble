@@ -32,7 +32,6 @@ import {
 import AnimatedCounter from '@/components/AnimatedCounter'
 import { formatCompact, formatNumber } from '@/components/dashboard-v2/format'
 import { Avatar } from '@/components/leaderboard/Avatar'
-import { leaderboardScrollTo } from '@/components/leaderboard/LeaderboardScrollRuntime'
 import {
   IconChevronDown,
   IconFlame,
@@ -276,10 +275,10 @@ export function TeamBoard() {
     const el = rowRefs.current.get(id)
     if (!el) return // row still filtered out — the next `displayed` commit retries
     pendingJumpId.current = null
-    // Routed through the leaderboard smoother when it's live (a native
-    // scrollIntoView would fight the transform-based smoothing); falls
-    // back to scrollIntoView with the same animated/instant intent.
-    leaderboardScrollTo(el, !prefersReducedMotion())
+    el.scrollIntoView({
+      behavior: !prefersReducedMotion() ? 'smooth' : 'auto',
+      block: 'center'
+    })
   }, [displayed, jumpNonce])
 
   return (
@@ -493,11 +492,8 @@ export function TeamBoard() {
         )}
 
         {/* ---------- sticky YOUR TEAM / recruit bar ---------- */}
-        {/* data-lb-dock: docked by LeaderboardScrollRuntime while the
-            scroll smoother is live; CSS sticky is the native fallback. */}
         {myTeam ? (
           <div
-            data-lb-dock
             className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mt-4"
           >
             <YourTeamBar
@@ -510,7 +506,6 @@ export function TeamBoard() {
           </div>
         ) : viewerChecked && teams !== null && !failed ? (
           <div
-            data-lb-dock
             className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mt-4"
           >
             <RecruitBar />

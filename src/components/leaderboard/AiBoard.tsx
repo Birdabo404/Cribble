@@ -61,7 +61,6 @@ import { AiFeatured, AiFeaturedSkeleton } from '@/components/leaderboard/ai/AiFe
 import { AiPrompt } from '@/components/leaderboard/ai/AiPrompt'
 import { AiTable, type AiTableState } from '@/components/leaderboard/ai/AiTable'
 import { AiTitleBar } from '@/components/leaderboard/ai/AiTitleBar'
-import { leaderboardScrollTo } from '@/components/leaderboard/LeaderboardScrollRuntime'
 import type { AiBoards } from '@/lib/aiLeaderboard'
 import {
   AI_CATEGORY_LABEL,
@@ -391,11 +390,8 @@ export function AiBoard({
     const el = rowRefs.current.get(name)
     if (!el) return // row still filtered out — the next commit retries
     pendingJump.current = null
-    // Instant, not smooth: the sheet expands in the same commit. Routed
-    // through the leaderboard smoother when it's live (a native
-    // scrollIntoView would fight the transform-based smoothing),
-    // scrollIntoView otherwise.
-    leaderboardScrollTo(el, false)
+    // Instant, not smooth: the sheet expands in the same commit.
+    el.scrollIntoView({ behavior: 'auto', block: 'center' })
   }, [visible, jumpNonce])
 
   const retry = useCallback(() => {

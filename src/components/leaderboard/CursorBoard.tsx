@@ -59,7 +59,6 @@ import {
   IconRefresh,
   IconUsers
 } from '@/components/leaderboard/icons'
-import { leaderboardScrollTo } from '@/components/leaderboard/LeaderboardScrollRuntime'
 import { medalFor } from '@/components/leaderboard/types'
 import { TeamMiniLogo } from '@/components/premium/TeamMiniLogo'
 import { VerifiedBadge } from '@/components/premium/VerifiedBadge'
@@ -411,7 +410,10 @@ export function CursorBoard({
       const el = rootRef.current?.querySelector<HTMLElement>('.bb-row[data-yours]')
       if (!el) return // page still turning over — the next commit retries
       pendingJump.current = false
-      leaderboardScrollTo(el, !motionReduced())
+      el.scrollIntoView({
+        behavior: !motionReduced() ? 'smooth' : 'auto',
+        block: 'center'
+      })
       igniteRow(el)
     },
     { scope: rootRef, dependencies: [paged, jumpNonce] }
