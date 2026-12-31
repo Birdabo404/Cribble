@@ -36,20 +36,25 @@ export function useCardBuildIn(rootRef: RefObject<HTMLElement | null>) {
       const all = (name: string) => gsap.utils.toArray<HTMLElement>(name, rootRef.current)
       const tl = gsap.timeline({ defaults: { ease: CRIBBLE_EASE } })
 
-      tl.fromTo(
-        all('.card-tile'),
+      // Cards differ in what they show, and GSAP warns about empty targets.
+      const build = (name: string, from: gsap.TweenVars, to: gsap.TweenVars, start: number) => {
+        const targets = all(name)
+        if (targets.length > 0) tl.fromTo(targets, from, to, start)
+      }
+      build(
+        '.card-tile',
         { opacity: 0, scale: 0.92 },
         { opacity: 1, scale: 1, duration: 0.5, ease: CRIBBLE_SPRING, stagger: 0.055 },
         0.15
       )
-        .fromTo(all('.card-bar'), { scaleY: 0 }, { scaleY: 1, duration: 0.6, stagger: 0.04 }, 0.4)
-        .fromTo(all('.card-split'), { scaleX: 0 }, { scaleX: 1, duration: 0.7 }, 0.6)
-        .fromTo(
-          all('.card-pixel'),
-          { opacity: 0 },
-          { opacity: 1, duration: 0.2, ease: 'none', stagger: { amount: 0.8 } },
-          0.6
-        )
+      build('.card-bar', { scaleY: 0 }, { scaleY: 1, duration: 0.6, stagger: 0.04 }, 0.4)
+      build('.card-split', { scaleX: 0 }, { scaleX: 1, duration: 0.7 }, 0.6)
+      build(
+        '.card-pixel',
+        { opacity: 0 },
+        { opacity: 1, duration: 0.2, ease: 'none', stagger: { amount: 0.8 } },
+        0.6
+      )
 
       for (const el of all('.card-count')) {
         const value = el.dataset.value ?? ''
