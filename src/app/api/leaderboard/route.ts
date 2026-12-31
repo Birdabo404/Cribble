@@ -11,6 +11,11 @@ import {
 } from '@/lib/leaderboardCountry'
 import { BOARD_LIMIT } from '@/lib/leaderboardEngine'
 import { readRankMovements } from '@/lib/leaderboardSnapshot'
+import {
+  PLAYING_NOW_CACHE_REVALIDATE_SECONDS,
+  fetchPlayingNowCount,
+  getPlayingNow
+} from '@/lib/playingNow'
 import { isMissingFollowsTable, readAccountIsPrivate } from '@/lib/publicProfile'
 import { fetchSeasonState } from '@/lib/seasonServer'
 import type { SeasonState } from '@/lib/season'
@@ -526,6 +531,15 @@ const loadBoardCached = unstable_cache(
   { revalidate: BOARD_REVALIDATE_SECONDS, tags: [LEADERBOARD_BOARD_CACHE_TAG] }
 )
 
+const loadPlayingNowDataCached = unstable_cache(
+  async () => {
+    const supabase = createServiceClient({ timeoutMs: 3_000 })
+    return fetchPlayingNowCount(supabase)
+  },
+  ['leaderboard-playing-now'],
+  { revalidate: PLAYING_NOW_CACHE_REVALIDATE_SECONDS }
+)
+
 export async function GET(request: NextRequest) {
   const supabase = createServiceClient()
 
@@ -541,9 +555,12 @@ export async function GET(request: NextRequest) {
     const seasonState = await fetchSeasonState(supabase)
 
     const integrityProbe = isAuthorizedIntegrityProbe(request)
-    const boardRows = integrityProbe
-      ? await assembleBoard(board, seasonState)
-      : await loadBoardCached(board, seasonState)
+    const [boardRows, playingNow] = await Promise.all([
+      integrityProbe
+        ? assembleBoard(board, seasonState)
+        : loadBoardCached(board, seasonState),
+      getPlayingNow(loadPlayingNowDataCached)
+    ])
 
     // Private-mode pass — per viewer, AFTER the shared cached read: tools
     // are follower-only for private accounts, so resolve who the viewer
@@ -583,6 +600,7 @@ export async function GET(request: NextRequest) {
       JSON.stringify({
         success: true,
         data,
+        ...(playingNow !== null ? { playingNow } : {}),
         serverTime: new Date().toISOString(),
         board,
         season: seasonState

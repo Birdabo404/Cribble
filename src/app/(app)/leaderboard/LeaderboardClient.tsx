@@ -156,6 +156,7 @@ function LeaderboardArena() {
   const [country, setCountry] = useState<string | null>(null)
   const cut = useMemo<StandingsCut>(() => ({ camp, country }), [camp, country])
   const [seasonMeta, setSeasonMeta] = useState<SeasonState | null>(null)
+  const [playingNow, setPlayingNow] = useState<number | null>(null)
 
   // COIN-UP wiring: the auto-surfaced opt-in prompt lives at page level
   // so it covers every tab. Linking bumps linkedStamp (mounted boards
@@ -205,6 +206,15 @@ function LeaderboardArena() {
       if (seq !== fetchSeq.current) return
       if (!data.success) return
       if (data.season) setSeasonMeta(data.season as SeasonState)
+      if (
+        typeof data.playingNow === 'number' &&
+        Number.isFinite(data.playingNow) &&
+        data.playingNow >= 0
+      ) {
+        setPlayingNow(data.playingNow)
+      } else {
+        setPlayingNow(null)
+      }
       const next: LeaderRow[] = Array.isArray(data.data) ? data.data : []
 
       // diff scores for the +N pops
@@ -286,9 +296,9 @@ function LeaderboardArena() {
   const totals = useMemo(
     () => ({
       totalPlayers: rows.length,
-      activePlayers: rows.filter((u) => u.isActive).length
+      activePlayers: playingNow ?? rows.filter((u) => u.isActive).length
     }),
-    [rows]
+    [rows, playingNow]
   )
 
   const me = useMemo(

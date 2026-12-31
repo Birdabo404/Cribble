@@ -1,10 +1,11 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { rpcMock, movementMock, devicesMock } = vi.hoisted(() => ({
+const { rpcMock, movementMock, devicesMock, playingNowCountMock } = vi.hoisted(() => ({
   rpcMock: vi.fn(),
   movementMock: vi.fn(),
-  devicesMock: vi.fn()
+  devicesMock: vi.fn(),
+  playingNowCountMock: vi.fn()
 }))
 
 vi.mock('next/cache', () => ({
@@ -17,15 +18,26 @@ vi.mock('next/cache', () => ({
 vi.mock('@/lib/supabaseServer', () => ({
   createServiceClient: () => ({
     rpc: rpcMock,
-    from: () => ({
-      select: () => ({
-        in: () => ({
-          not: () => ({
-            limit: () => devicesMock()
+    from: (table: string) => {
+      if (table === 'users') {
+        return {
+          select: () => ({
+            or: () => ({
+              gt: (...args: unknown[]) => playingNowCountMock(...args)
+            })
+          })
+        }
+      }
+      return {
+        select: () => ({
+          in: () => ({
+            not: () => ({
+              limit: () => devicesMock()
+            })
           })
         })
-      })
-    })
+      }
+    }
   })
 }))
 
@@ -76,6 +88,7 @@ vi.mock('@/lib/userStats', () => ({
 }))
 
 import { BOARD_LIMIT } from '@/lib/leaderboardEngine'
+import { resetPlayingNowCache } from '@/lib/playingNow'
 import { GET } from './route'
 
 function scoreRow(userId: number, score: number) {
@@ -102,11 +115,14 @@ function scoreRow(userId: number, score: number) {
 }
 
 beforeEach(() => {
+  resetPlayingNowCache()
   rpcMock.mockReset()
   movementMock.mockReset()
   movementMock.mockResolvedValue(new Map())
   devicesMock.mockReset()
   devicesMock.mockResolvedValue({ data: [], error: null })
+  playingNowCountMock.mockReset()
+  playingNowCountMock.mockResolvedValue({ count: 7, error: null })
 })
 
 describe('GET /api/leaderboard', () => {
@@ -185,5 +201,42 @@ describe('GET /api/leaderboard', () => {
       null,
       null
     ])
+  })
+
+  it('returns playingNow and caches it across repeated polls', async () => {
+    rpcMock.mockResolvedValue({ data: [{ ...scoreRow(1, 500), rank: 1 }], error: null })
+    playingNowCountMock.mockResolvedValue({ count: 11, error: null })
+
+    const first = await GET(
+      new NextRequest('https://cribble.dev/api/leaderboard?board=season')
+    )
+    const firstBody = await first.json()
+    expect(first.status).toBe(200)
+    expect(firstBody.playingNow).toBe(11)
+    expect(playingNowCountMock).toHaveBeenCalledTimes(1)
+
+    const second = await GET(
+      new NextRequest('https://cribble.dev/api/leaderboard?board=season')
+    )
+    const secondBody = await second.json()
+    expect(second.status).toBe(200)
+    expect(secondBody.playingNow).toBe(11)
+    expect(playingNowCountMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits playingNow and still returns 200 when the count query fails cold', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    rpcMock.mockResolvedValue({ data: [{ ...scoreRow(1, 500), rank: 1 }], error: null })
+    playingNowCountMock.mockResolvedValue({ count: null, error: { message: 'timeout' } })
+
+    const response = await GET(
+      new NextRequest('https://cribble.dev/api/leaderboard?board=season')
+    )
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.success).toBe(true)
+    expect('playingNow' in body).toBe(false)
+    warnSpy.mockRestore()
   })
 })
