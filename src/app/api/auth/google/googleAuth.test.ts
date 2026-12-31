@@ -302,7 +302,8 @@ describe('GET /api/auth/google/callback', () => {
       expect(db.tables.user_sessions).toMatchObject([
         { user_id: 7, session_token: browser.jar.get('cribble_session') }
       ])
-      expect(Array.from(browser.jar.keys())).toEqual(['cribble_session'])
+      expect(Array.from(browser.jar.keys())).toEqual(['cribble_session', 'cribble_last_provider'])
+      expect(browser.jar.get('cribble_last_provider')).toBe('google')
 
       db.tables.users[0].onboarded_at = '2026-01-01T00:00:00'
       expect(destination(await new Browser().signIn())).toBe('/dashboard')
@@ -440,7 +441,8 @@ describe('POST /api/auth/google/complete', () => {
     expect(db.tables.user_sessions).toMatchObject([
       { user_id: 501, session_token: browser.jar.get('cribble_session') }
     ])
-    expect(Array.from(browser.jar.keys())).toEqual(['cribble_session'])
+    expect(Array.from(browser.jar.keys())).toEqual(['cribble_session', 'cribble_last_provider'])
+    expect(browser.jar.get('cribble_last_provider')).toBe('google')
   })
 
   it('can never land on the GitHub or X account with the same number', async () => {

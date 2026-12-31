@@ -4,6 +4,10 @@ import { createClient } from '@supabase/supabase-js'
 import crypto from 'crypto'
 import { resolveAppUrl, resolveTwitterRedirectUri } from '@/lib/appUrl'
 import { findAccount, recordIdentity } from '@/lib/auth/identities'
+import {
+  LAST_PROVIDER_COOKIE,
+  lastProviderCookieOptions
+} from '@/lib/auth/lastProvider'
 import { ensureHouseEntitlements } from '@/lib/houseEntitlements'
 import { publicProfileCacheTag } from '@/lib/publicProfile'
 import { checkRateLimit, rateLimitConfigs } from '@/lib/rateLimit'
@@ -271,6 +275,7 @@ export async function GET(request: NextRequest) {
       sameSite: 'lax',
       maxAge: 30 * 24 * 60 * 60
     })
+    response.cookies.set(LAST_PROVIDER_COOKIE, 'twitter', lastProviderCookieOptions())
     response.cookies.delete('twitter_oauth_state')
     response.cookies.delete('twitter_code_verifier')
     response.cookies.delete('cribble_invite')
