@@ -1,18 +1,43 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { serviceMock, computeWrapMock, state } = vi.hoisted(() => {
+const { serviceMock, computeWrapMock, checkRateLimitMock, state } = vi.hoisted(() => {
   const state = {
-    users: [] as Array<Record<string, unknown>>
+    users: [] as Array<Record<string, unknown>>,
+    sharing: [] as Array<{
+      user_id: number
+      leaderboard_enabled: boolean
+      consent_version: number | null
+    }>,
+    sharingError: null as { message: string } | null
   }
   return {
     state,
     serviceMock: vi.fn(),
-    computeWrapMock: vi.fn()
+    computeWrapMock: vi.fn(),
+    checkRateLimitMock: vi.fn()
   }
 })
 
 vi.mock('@/lib/supabaseServer', () => ({ createServiceClient: serviceMock }))
+vi.mock('@/lib/rateLimit', () => ({
+  checkRateLimit: checkRateLimitMock,
+  createRateLimitResponse: (result: {
+    limit: number
+    remaining: number
+    resetTime: number
+    retryAfter?: number
+  }) => {
+    const headers = new Headers({
+      'X-RateLimit-Limit': String(result.limit),
+      'X-RateLimit-Remaining': String(result.remaining),
+      'X-RateLimit-Reset': new Date(result.resetTime).toISOString()
+    })
+    if (result.retryAfter) headers.set('Retry-After', String(result.retryAfter))
+    return headers
+  },
+  rateLimitConfigs: { api: { windowMs: 60_000, maxRequests: 60 } }
+}))
 vi.mock('@/lib/wrapped/computeWrap', () => ({
   WRAP_2026_RANGE: {
     kind: 'year',
@@ -48,11 +73,46 @@ const SAMPLE_WRAP = {
   empty: false
 }
 
+const TOKEN_BURNER_WRAP = {
+  ...SAMPLE_WRAP,
+  busiestDay: { date: '2026-07-15', activeMs: 1_000, tokens: 60_000_000 },
+  peakHour: 23,
+  tokens: {
+    total: 80_000_000,
+    costUsd: 42.5,
+    topModel: 'claude-sonnet-4',
+    topAgent: 'Claude Code'
+  },
+  daily: [
+    { date: '2026-07-15', activeMs: 1_000, tokens: 60_000_000 },
+    { date: '2026-07-16', activeMs: 0, tokens: 20_000_000 }
+  ],
+  persona: 'token-burner' as const
+}
+
 const ilikeCalls: Array<{ column: string; value: string }> = []
 
 function makeSupabaseMock() {
   return {
     from: (table: string) => {
+      if (table === 'agent_usage_sharing') {
+        let matched = [...state.sharing]
+        const builder = {
+          select: () => builder,
+          eq: (column: string, value: unknown) => {
+            if (column === 'user_id') {
+              matched = matched.filter((row) => row.user_id === value)
+            }
+            return builder
+          },
+          maybeSingle: async () =>
+            state.sharingError
+              ? { data: null, error: state.sharingError }
+              : { data: matched[0] ?? null, error: null }
+        }
+        return builder
+      }
+
       let matched = [...state.users]
       const builder = {
         select: () => builder,
@@ -74,10 +134,15 @@ function makeSupabaseMock() {
   }
 }
 
-function callRoute(year: string, username: string) {
-  return GET(new NextRequest(`https://cribble.dev/api/wrapped/${year}/${username}`), {
-    params: Promise.resolve({ year, username })
-  })
+function callRoute(year: string, username: string, ip = '203.0.113.1') {
+  return GET(
+    new NextRequest(`https://cribble.dev/api/wrapped/${year}/${username}`, {
+      headers: { 'x-forwarded-for': ip }
+    }),
+    {
+      params: Promise.resolve({ year, username })
+    }
+  )
 }
 
 beforeEach(() => {
@@ -93,16 +158,48 @@ beforeEach(() => {
       metadata: {}
     }
   ]
+  state.sharing = []
+  state.sharingError = null
   serviceMock.mockReset()
   serviceMock.mockImplementation(() => makeSupabaseMock())
   computeWrapMock.mockReset()
   computeWrapMock.mockResolvedValue(SAMPLE_WRAP)
+  checkRateLimitMock.mockReset()
+  checkRateLimitMock.mockReturnValue({
+    success: true,
+    limit: 60,
+    remaining: 59,
+    resetTime: Date.now() + 60_000
+  })
 })
 
 describe('GET /api/wrapped/[year]/[username]', () => {
   it('exports force-dynamic', async () => {
     const mod = await import('./route')
     expect(mod.dynamic).toBe('force-dynamic')
+  })
+
+  it('returns 429 with private, no-store when rate limited without querying DB', async () => {
+    checkRateLimitMock.mockReturnValueOnce({
+      success: false,
+      limit: 60,
+      remaining: 0,
+      resetTime: Date.now() + 30_000,
+      retryAfter: 30
+    })
+
+    const response = await callRoute('2026', 'birdabo', '198.51.100.9')
+    expect(response.status).toBe(429)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(response.headers.get('retry-after')).toBe('30')
+    expect(await response.json()).toEqual({ error: 'Too many requests' })
+    expect(serviceMock).not.toHaveBeenCalled()
+    expect(computeWrapMock).not.toHaveBeenCalled()
+    expect(checkRateLimitMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ maxRequests: 60 }),
+      '198.51.100.9:/api/wrapped/[year]/[username]'
+    )
   })
 
   it('returns identical 404 responses for bad years, invalid formats, unknown, private, banned, and suspended', async () => {
@@ -175,5 +272,49 @@ describe('GET /api/wrapped/[year]/[username]', () => {
       'public, s-maxage=300, stale-while-revalidate=600'
     )
     expect(computeWrapMock).toHaveBeenCalledWith(expect.anything(), 42, expect.objectContaining({ kind: 'year' }))
+  })
+
+  it('redacts tokens and recomputes persona when user has not opted into the Burn Board', async () => {
+    computeWrapMock.mockResolvedValue(TOKEN_BURNER_WRAP)
+
+    const cases: Array<typeof state.sharing> = [
+      [],
+      [{ user_id: 42, leaderboard_enabled: false, consent_version: 2 }],
+      [{ user_id: 42, leaderboard_enabled: true, consent_version: 1 }]
+    ]
+
+    for (const sharingRows of cases) {
+      state.sharing = sharingRows
+      const response = await callRoute('2026', 'birdabo')
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body.tokens).toBeNull()
+      expect(body.persona).toBe('night-owl')
+      expect(body.busiestDay).toEqual({ date: '2026-07-15', activeMs: 1_000, tokens: 0 })
+      expect(body.daily).toEqual([
+        { date: '2026-07-15', activeMs: 1_000, tokens: 0 },
+        { date: '2026-07-16', activeMs: 0, tokens: 0 }
+      ])
+    }
+  })
+
+  it('fails closed and redacts tokens when Burn Board opt-in lookup errors', async () => {
+    computeWrapMock.mockResolvedValue(TOKEN_BURNER_WRAP)
+    state.sharingError = { message: 'db timeout' }
+
+    const response = await callRoute('2026', 'birdabo')
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.tokens).toBeNull()
+    expect(body.persona).toBe('night-owl')
+  })
+
+  it('returns tokens and token-burner persona when user opted into the Burn Board with consent v2+', async () => {
+    computeWrapMock.mockResolvedValue(TOKEN_BURNER_WRAP)
+    state.sharing = [{ user_id: 42, leaderboard_enabled: true, consent_version: 2 }]
+
+    const response = await callRoute('2026', 'birdabo')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual(TOKEN_BURNER_WRAP)
   })
 })

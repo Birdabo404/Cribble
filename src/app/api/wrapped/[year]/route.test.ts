@@ -1,14 +1,33 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { sessionMock, serviceMock, computeWrapMock } = vi.hoisted(() => ({
+const { sessionMock, serviceMock, computeWrapMock, checkRateLimitMock } = vi.hoisted(() => ({
   sessionMock: vi.fn(),
   serviceMock: vi.fn(),
-  computeWrapMock: vi.fn()
+  computeWrapMock: vi.fn(),
+  checkRateLimitMock: vi.fn()
 }))
 
 vi.mock('@/lib/sessionAuth', () => ({ getSessionUserId: sessionMock }))
 vi.mock('@/lib/supabaseServer', () => ({ createServiceClient: serviceMock }))
+vi.mock('@/lib/rateLimit', () => ({
+  checkRateLimit: checkRateLimitMock,
+  createRateLimitResponse: (result: {
+    limit: number
+    remaining: number
+    resetTime: number
+    retryAfter?: number
+  }) => {
+    const headers = new Headers({
+      'X-RateLimit-Limit': String(result.limit),
+      'X-RateLimit-Remaining': String(result.remaining),
+      'X-RateLimit-Reset': new Date(result.resetTime).toISOString()
+    })
+    if (result.retryAfter) headers.set('Retry-After', String(result.retryAfter))
+    return headers
+  },
+  rateLimitConfigs: { api: { windowMs: 60_000, maxRequests: 60 } }
+}))
 vi.mock('@/lib/wrapped/computeWrap', () => ({
   WRAP_2026_RANGE: {
     kind: 'year',
@@ -48,15 +67,44 @@ beforeEach(() => {
   sessionMock.mockReset()
   serviceMock.mockReset()
   computeWrapMock.mockReset()
+  checkRateLimitMock.mockReset()
   sessionMock.mockResolvedValue({ ok: true, userId: 42 })
   serviceMock.mockReturnValue({ from: vi.fn() })
   computeWrapMock.mockResolvedValue(SAMPLE_WRAP)
+  checkRateLimitMock.mockReturnValue({
+    success: true,
+    limit: 60,
+    remaining: 59,
+    resetTime: Date.now() + 60_000
+  })
 })
 
 describe('GET /api/wrapped/[year]', () => {
   it('exports force-dynamic', async () => {
     const mod = await import('./route')
     expect(mod.dynamic).toBe('force-dynamic')
+  })
+
+  it('returns 429 with private, no-store when rate limited without checking session or DB', async () => {
+    checkRateLimitMock.mockReturnValueOnce({
+      success: false,
+      limit: 60,
+      remaining: 0,
+      resetTime: Date.now() + 25_000,
+      retryAfter: 25
+    })
+    const response = await GET(
+      new NextRequest('https://cribble.dev/api/wrapped/2026', {
+        headers: { 'x-forwarded-for': '198.51.100.7' }
+      }),
+      { params: Promise.resolve({ year: '2026' }) }
+    )
+    expect(response.status).toBe(429)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(response.headers.get('retry-after')).toBe('25')
+    expect(await response.json()).toEqual({ error: 'Too many requests' })
+    expect(sessionMock).not.toHaveBeenCalled()
+    expect(computeWrapMock).not.toHaveBeenCalled()
   })
 
   it('returns 404 with private, no-store and no session or DB calls for bad years', async () => {
