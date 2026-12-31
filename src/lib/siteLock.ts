@@ -24,6 +24,20 @@ export function isSiteLocked(): boolean {
 // internal fetch of the source file also succeeds.
 const STATIC_ASSET_RE = /\.(png|jpe?g|gif|webp|avif|svg|ico|mp3|mp4|webm|woff2?|geojson)$/i
 
+const WRAP_USERNAME_RE_SOURCE = '[A-Za-z0-9_.-]{1,40}'
+
+const WRAPPED_2026_PATH_RES = [
+  new RegExp(`^/api/wrapped/2026(?:/${WRAP_USERNAME_RE_SOURCE})?/?$`),
+  new RegExp(`^/wrapped/2026(?:/${WRAP_USERNAME_RE_SOURCE})?/?$`),
+  new RegExp(
+    `^/wrapped/2026/(?:opengraph-image|${WRAP_USERNAME_RE_SOURCE}/opengraph-image)(?:\\.png)?/?$`
+  )
+]
+
+function isWrapped2026Path(pathname: string): boolean {
+  return WRAPPED_2026_PATH_RES.some((re) => re.test(pathname))
+}
+
 export function isAllowedDuringLock(pathname: string, hasSession = false): boolean {
   if (pathname === '/') return true
   if (pathname === '/welcome' || pathname === '/login') return true
@@ -54,6 +68,11 @@ export function isAllowedDuringLock(pathname: string, hasSession = false): boole
   // match so nothing else under /api/analytics… rides along.
   if (pathname === '/api/analytics/visitors') return true
   if (pathname === '/api/analytics/hit') return true
+  // 2026 wrapped: exact year 2026 API + page lanes (plus single-segment
+  // handles and unfurl cards). Username pattern mirrors PROFILE_USERNAME_RE
+  // in ./publicProfile without importing that module graph (it pulls Node
+  // dns/http modules into Edge middleware via hangar card resolution).
+  if (isWrapped2026Path(pathname)) return true
   // Referral share links redirect into /login and must work while locked.
   // Case-insensitive: /JOIN/CODE is a common mistype of the uppercase key.
   if (isJoinInvitePath(pathname)) return true
