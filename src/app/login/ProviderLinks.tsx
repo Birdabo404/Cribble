@@ -1,10 +1,11 @@
 'use client'
 
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
+import type { LastProvider } from '@/lib/auth/lastProvider'
 import type { SignupIntent } from '@/lib/signupIntent'
 import { GithubIcon, GoogleIcon, Spinner, XIcon } from './icons'
 
-type Provider = 'github' | 'google' | 'twitter'
+export type Provider = LastProvider
 
 const PROVIDERS: {
   id: Provider
@@ -46,11 +47,13 @@ function startHref(provider: Provider, intent: SignupIntent | null, invite: stri
 export function ProviderLinks({
   intent = null,
   invite,
-  googleEnabled
+  googleEnabled,
+  lastUsed = null
 }: {
   intent?: SignupIntent | null
   invite: string | null
   googleEnabled: boolean
+  lastUsed?: Provider | null
 }) {
   const [opening, setOpening] = useState<Provider | null>(null)
 
@@ -74,18 +77,32 @@ export function ProviderLinks({
 
   return (
     <div className="grid gap-2.5">
-      {PROVIDERS.filter(({ id }) => id !== 'google' || googleEnabled).map(({ id, label, icon, className }) => (
-        <a
-          key={id}
-          href={startHref(id, intent, invite)}
-          onClick={handleClick(id)}
-          aria-disabled={opening !== null}
-          className={`lg-focus lg-sheen flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl px-5 text-sm font-semibold transition-[transform,opacity,border-color] duration-200 hover:-translate-y-px active:translate-y-0 active:scale-[0.985] aria-disabled:cursor-wait aria-disabled:opacity-60 ${className}`}
-        >
-          {opening === id ? <Spinner /> : icon}
-          {opening === id ? `Opening ${label}…` : `Continue with ${label}`}
-        </a>
-      ))}
+      {PROVIDERS.filter(({ id }) => id !== 'google' || googleEnabled).map(({ id, label, icon, className }) => {
+        const isOpening = opening === id
+        const showLastUsed = lastUsed === id && !isOpening
+        return (
+          <a
+            key={id}
+            href={startHref(id, intent, invite)}
+            onClick={handleClick(id)}
+            aria-disabled={opening !== null}
+            aria-label={showLastUsed ? `Continue with ${label} (last used)` : undefined}
+            className={`lg-focus lg-sheen flex min-h-[48px] w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-xl px-5 text-sm font-semibold transition-[transform,opacity,border-color] duration-200 hover:-translate-y-px active:translate-y-0 active:scale-[0.985] aria-disabled:cursor-wait aria-disabled:opacity-60 ${className}${showLastUsed ? ' lg-has-last' : ''}`}
+          >
+            {isOpening ? <Spinner /> : icon}
+            {isOpening ? `Opening ${label}…` : `Continue with ${label}`}
+            {showLastUsed && (
+              <span
+                aria-hidden="true"
+                className={`lg-last-pill${id === 'twitter' ? ' lg-last-pill-on-dark' : ''}`}
+              >
+                <span className="lg-last-pill-dot" />
+                <span className="lg-last-pill-text">Last used</span>
+              </span>
+            )}
+          </a>
+        )
+      })}
     </div>
   )
 }

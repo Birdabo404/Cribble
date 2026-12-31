@@ -4,6 +4,10 @@ import { resolveAppUrl } from '@/lib/appUrl'
 import { cleanDisplayName } from '@/lib/auth/google'
 import { checkHandle } from '@/lib/auth/handles'
 import { accountIdFor, findAccount, recordIdentity } from '@/lib/auth/identities'
+import {
+  LAST_PROVIDER_COOKIE,
+  lastProviderCookieOptions
+} from '@/lib/auth/lastProvider'
 import { openPendingSignup, PENDING_SIGNUP_COOKIE } from '@/lib/auth/pendingSignup'
 import { startSession } from '@/lib/auth/session'
 import { handleProblem } from '@/lib/auth/signupRules'
@@ -50,7 +54,9 @@ function leave(redirect: string): NextResponse {
 async function enter(userId: number): Promise<NextResponse> {
   const response = leave('/welcome')
   const signedIn = await startSession(supabase, response, userId)
-  return signedIn ? response : leave('/login?error=session_creation_failed')
+  if (!signedIn) return leave('/login?error=session_creation_failed')
+  response.cookies.set(LAST_PROVIDER_COOKIE, 'google', lastProviderCookieOptions())
+  return response
 }
 
 // POST /api/auth/google/complete { handle, name }

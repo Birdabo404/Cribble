@@ -9,6 +9,10 @@ import {
 } from '@/lib/auth/google'
 import { accountIdFor, findAccount, recordIdentity } from '@/lib/auth/identities'
 import {
+  LAST_PROVIDER_COOKIE,
+  lastProviderCookieOptions
+} from '@/lib/auth/lastProvider'
+import {
   PENDING_SIGNUP_COOKIE,
   PENDING_SIGNUP_MAX_AGE,
   sealPendingSignup
@@ -119,7 +123,9 @@ export async function GET(request: NextRequest) {
       response.cookies.delete(SIGNUP_INTENT_COOKIE)
       response.cookies.delete(PENDING_SIGNUP_COOKIE)
       const signedIn = await startSession(supabase, response, account.id)
-      return signedIn ? response : fail('session_creation_failed')
+      if (!signedIn) return fail('session_creation_failed')
+      response.cookies.set(LAST_PROVIDER_COOKIE, 'google', lastProviderCookieOptions())
+      return response
     }
 
     // Anything but a clear "no such account" is not a new user.

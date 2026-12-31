@@ -6,7 +6,7 @@ import { DesktopHandoff, type HandoffLink, type PhoneView } from './DesktopHando
 import { formatKey, keyPayload } from './inviteKey'
 import { InviteKeyField, type InvitePrefill } from './InviteKeyField'
 import { Emph, LoginFrame, Notice } from './LoginFrame'
-import { ProviderLinks } from './ProviderLinks'
+import { ProviderLinks, type Provider } from './ProviderLinks'
 
 // Before paint in the browser, so an iPad never shows the desktop panel once
 // hydrated; the server has no layout phase and would warn.
@@ -23,6 +23,8 @@ export interface LoginPanelProps {
   handoffLink: HandoffLink
   /** Off until the deployment has Google credentials. */
   googleEnabled: boolean
+  /** Provider from a previous completed sign-in, if any. */
+  lastUsed?: Provider | null
 }
 
 export function LoginPanel({
@@ -32,7 +34,8 @@ export function LoginPanel({
   error,
   prefill,
   handoffLink,
-  googleEnabled
+  googleEnabled,
+  lastUsed = null
 }: LoginPanelProps) {
   const [handoff, setHandoff] = useState(mobile)
   // Travels even before the key has been checked: the callback ignores a bad
@@ -57,6 +60,7 @@ export function LoginPanel({
         returnedFromSignup={returnedFromSignup}
         error={error}
         googleEnabled={googleEnabled}
+        lastUsed={lastUsed}
       />
     )
   }
@@ -72,7 +76,7 @@ export function LoginPanel({
     >
       <div className="p-5 sm:p-6">
         {error && <Notice tone="error">{error}</Notice>}
-        <ProviderLinks invite={invite} googleEnabled={googleEnabled} />
+        <ProviderLinks invite={invite} googleEnabled={googleEnabled} lastUsed={lastUsed} />
       </div>
       {inviteField}
     </LoginFrame>

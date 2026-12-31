@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatKey, keyPayload } from './inviteKey'
 import { loginErrorMessage } from './loginErrors'
+import { parseLastProvider } from '@/lib/auth/lastProvider'
 
 describe('invite key cells', () => {
   it('fills from a full key, however it was pasted', () => {
@@ -37,5 +38,32 @@ describe('loginErrorMessage', () => {
     expect(loginErrorMessage('<script>')).toBeNull()
     expect(loginErrorMessage('toString')).toBeNull()
     expect(loginErrorMessage(null)).toBeNull()
+  })
+})
+
+describe('parseLastProvider', () => {
+  it('accepts only github, google and twitter', () => {
+    expect(parseLastProvider('github')).toBe('github')
+    expect(parseLastProvider('google')).toBe('google')
+    expect(parseLastProvider('twitter')).toBe('twitter')
+  })
+
+  it('rejects missing or tampered cookie values', () => {
+    for (const value of [
+      undefined,
+      null,
+      '',
+      'facebook',
+      'x',
+      'twitter.com',
+      'GitHub',
+      'github ',
+      'toString',
+      '__proto__',
+      '{"provider":"github","email":"a@b.c"}',
+      'github,email:a@b.c'
+    ]) {
+      expect(parseLastProvider(value)).toBeNull()
+    }
   })
 })

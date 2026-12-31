@@ -5,7 +5,7 @@ import Link from 'next/link'
 import type { QrMatrix } from '@/lib/qrMatrix'
 import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, CopyIcon, ShareIcon } from './icons'
 import { Emph, LoginFrame, Notice } from './LoginFrame'
-import { ProviderLinks } from './ProviderLinks'
+import { ProviderLinks, type Provider } from './ProviderLinks'
 
 export type PhoneView = 'handoff' | 'signin' | 'tokens'
 
@@ -39,7 +39,8 @@ export function DesktopHandoff({
   inviteField,
   returnedFromSignup,
   error,
-  googleEnabled
+  googleEnabled,
+  lastUsed = null
 }: {
   view: PhoneView
   link: HandoffLink
@@ -49,6 +50,7 @@ export function DesktopHandoff({
   returnedFromSignup: boolean
   error: string | null
   googleEnabled: boolean
+  lastUsed?: Provider | null
 }) {
   // Switching views removes the link that was tapped, and focus with it.
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -110,7 +112,7 @@ export function DesktopHandoff({
         >
           <div className="p-5">
             {errorNotice}
-            <ProviderLinks intent="existing" invite={invite} googleEnabled={googleEnabled} />
+            <ProviderLinks intent="existing" invite={invite} googleEnabled={googleEnabled} lastUsed={lastUsed} />
           </div>
           <BackLink invite={link.invite} />
         </LoginFrame>
@@ -128,7 +130,7 @@ export function DesktopHandoff({
         >
           <div className="p-5">
             {errorNotice}
-            <ProviderLinks intent="tokens_only" invite={invite} googleEnabled={googleEnabled} />
+            <ProviderLinks intent="tokens_only" invite={invite} googleEnabled={googleEnabled} lastUsed={lastUsed} />
           </div>
           {inviteField}
           <BackLink invite={link.invite} />

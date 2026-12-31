@@ -5,6 +5,10 @@ import crypto from 'crypto'
 import { resolveAppUrl, resolveGithubRedirectUri } from '@/lib/appUrl'
 import { isAllowlistedAdmin } from '@/lib/adminAuth'
 import { findAccount, recordIdentity } from '@/lib/auth/identities'
+import {
+  LAST_PROVIDER_COOKIE,
+  lastProviderCookieOptions
+} from '@/lib/auth/lastProvider'
 import { ensureHouseEntitlements } from '@/lib/houseEntitlements'
 import { publicProfileCacheTag } from '@/lib/publicProfile'
 import { checkRateLimit, rateLimitConfigs } from '@/lib/rateLimit'
@@ -251,6 +255,7 @@ export async function GET(request: NextRequest) {
       sameSite: 'lax',
       maxAge: 30 * 24 * 60 * 60
     })
+    response.cookies.set(LAST_PROVIDER_COOKIE, 'github', lastProviderCookieOptions())
     response.cookies.delete('github_oauth_state')
     response.cookies.delete('cribble_invite')
     response.cookies.delete(SIGNUP_INTENT_COOKIE)
