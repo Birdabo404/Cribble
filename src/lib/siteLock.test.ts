@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PROFILE_USERNAME_RE } from './publicProfile'
 import { isAllowedDuringLock } from './siteLock'
 
 describe('isAllowedDuringLock — unfurl cards', () => {
@@ -42,12 +43,91 @@ describe('isAllowedDuringLock — signing in', () => {
   })
 })
 
-describe('isAllowedDuringLock — nav user search', () => {
+describe('isAllowedDuringLock - nav user search', () => {
   it('opens the user search lane behind allowlisted nav pages, and nothing adjacent', () => {
     expect(isAllowedDuringLock('/api/users/search')).toBe(true)
     expect(isAllowedDuringLock('/api/users/search/')).toBe(true)
     expect(isAllowedDuringLock('/api/users/search/extra')).toBe(false)
     expect(isAllowedDuringLock('/api/users')).toBe(false)
     expect(isAllowedDuringLock('/api/users/')).toBe(false)
+  })
+})
+
+describe('isAllowedDuringLock - 2026 wrapped allowlist', () => {
+  it('allows exact 2026 wrapped API and page paths with optional trailing slash', () => {
+    for (const path of [
+      '/api/wrapped/2026',
+      '/api/wrapped/2026/',
+      '/api/wrapped/2026/birdabo',
+      '/api/wrapped/2026/birdabo/',
+      '/wrapped/2026',
+      '/wrapped/2026/',
+      '/wrapped/2026/birdabo',
+      '/wrapped/2026/birdabo/',
+      '/wrapped/2026/opengraph-image',
+      '/wrapped/2026/opengraph-image.png',
+      '/wrapped/2026/opengraph-image/',
+      '/wrapped/2026/birdabo/opengraph-image',
+      '/wrapped/2026/birdabo/opengraph-image.png',
+      '/wrapped/2026/birdabo/opengraph-image/',
+      '/wrapped/2026/birdabo/opengraph-image.png/'
+    ]) {
+      expect(isAllowedDuringLock(path)).toBe(true)
+    }
+  })
+
+  it('allows username segments only when they match PROFILE_USERNAME_RE', () => {
+    const candidates = [
+      'a',
+      'A',
+      'birdabo',
+      'user.name-1_2',
+      'a'.repeat(40),
+      'a'.repeat(41),
+      '',
+      '.',
+      'bad user',
+      'user%20name',
+      'user@name',
+      'user/name',
+      'user\\name',
+      'birdabo?x=1',
+      'twitter-image'
+    ]
+    for (const username of candidates) {
+      if (username === '') {
+        expect(isAllowedDuringLock('/api/wrapped/2026/')).toBe(true)
+        expect(isAllowedDuringLock('/wrapped/2026/')).toBe(true)
+        continue
+      }
+      if (username.includes('?')) continue
+      const expected = PROFILE_USERNAME_RE.test(username)
+      expect(isAllowedDuringLock(`/api/wrapped/2026/${username}`)).toBe(expected)
+      expect(isAllowedDuringLock(`/wrapped/2026/${username}`)).toBe(expected)
+    }
+  })
+
+  it('blocks other years, extra path segments, and non-allowlisted wrapped routes', () => {
+    for (const path of [
+      '/api/wrapped/2025',
+      '/api/wrapped/2025/birdabo',
+      '/wrapped/2025',
+      '/wrapped/2025/birdabo',
+      '/api/wrapped/2027',
+      '/wrapped/2027',
+      '/wrapped/2026/birdabo/extra',
+      '/api/wrapped/2026/birdabo/extra',
+      '/api/wrapped/2026/birdabo/opengraph-image',
+      '/wrapped/2026/opengraph-image/extra',
+      '/wrapped/2026/birdabo/opengraph-image/extra',
+      '/api/wrapped',
+      '/api/wrapped/',
+      '/wrapped',
+      '/wrapped/',
+      '/wrapped/2026//',
+      '/api/wrapped//birdabo'
+    ]) {
+      expect(isAllowedDuringLock(path)).toBe(false)
+    }
   })
 })
