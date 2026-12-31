@@ -34,6 +34,11 @@ const nextConfig = {
       './src/app/join/**/*.ttf',
       './src/app/join/**/*.png',
     ],
+    '/wrapped/**': [
+      './src/app/*.ttf',
+      './src/app/join/**/*.ttf',
+      './src/app/join/**/*.png',
+    ],
   },
   experimental: {
     // This app exercises many routes during local visual verification.
@@ -65,6 +70,7 @@ const nextConfig = {
       { source: '/status/opengraph-image.png', destination: '/status/opengraph-image' },
       { source: '/join/:code/opengraph-image.png', destination: '/join/:code/opengraph-image' },
       { source: '/u/:username/opengraph-image.png', destination: '/u/:username/opengraph-image' },
+      { source: '/wrapped/2026/:username/opengraph-image.png', destination: '/wrapped/2026/:username/opengraph-image' },
     ]
   },
   eslint: {

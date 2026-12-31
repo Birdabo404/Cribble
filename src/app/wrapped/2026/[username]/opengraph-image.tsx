@@ -22,6 +22,8 @@ export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 export const dynamic = 'force-dynamic'
 
+const UNFURLED_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600'
+
 const GROUND = 'rgb(13, 12, 12)'
 const RAISED = 'rgb(32, 31, 30)'
 const INK = 'rgb(246, 245, 243)'
@@ -241,7 +243,13 @@ export default async function WrapUnfurl({ params }: { params: Promise<{ usernam
         </div>
       </div>
     ),
-    { ...size, fonts: fonts.length > 0 ? fonts : undefined }
+    {
+      ...size,
+      fonts: fonts.length > 0 ? fonts : undefined,
+      headers: {
+        'Cache-Control': UNFURLED_CACHE_CONTROL
+      }
+    }
   )
 }
 
