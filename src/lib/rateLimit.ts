@@ -197,6 +197,12 @@ export const rateLimitConfigs = {
   admin: {
     windowMs: 60 * 1000, // 1 minute
     maxRequests: 10 // 10 requests per minute
+  },
+
+  // Personal usage CSV export (10 exports per 10 minutes per user).
+  analyticsExport: {
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 10
   }
 }
 
