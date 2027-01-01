@@ -86,6 +86,50 @@ describe('GET /api/user/analytics', () => {
     expect(body.daily).toHaveLength(30)
     expect(body.timezone).toBe('UTC')
     expect(body.timezoneSource).toBe('query')
+    expect(body.otherTools).toBeNull()
+  })
+
+  it('includes otherTools when more tools exist than tools list entries', async () => {
+    const { TOOL_TAXONOMY } = await import('@/lib/toolTaxonomy')
+    const { resolveToolName } = await import('@/lib/toolNames')
+    const names = new Set<string>()
+    const domains: string[] = []
+    for (const d of Object.keys(TOOL_TAXONOMY)) {
+      if (names.has(resolveToolName(d))) continue
+      names.add(resolveToolName(d))
+      domains.push(d)
+      if (domains.length >= 23) break
+    }
+    expect(domains).toHaveLength(23)
+
+    const todayStr = new Date().toISOString().slice(0, 10)
+    const baseMs = Date.parse(`${todayStr}T00:02:00.000Z`)
+    fixture.state.tables.events_raw = domains.map((domain, i) => ({
+      id: i + 1,
+      user_id: 7,
+      timestamp: new Date(baseMs + i * 11 * 60_000).toISOString(),
+      domain,
+      active_ms: 30_000 + i * 1_000,
+      total_ms: 40_000 + i * 1_000,
+      visits: 0
+    }))
+    fixture.state.tables.usage_sessions = []
+
+    const res = await GET(new NextRequest(analyticsUrl('?range=7d&tz=UTC')))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.otherTools).not.toBeNull()
+    expect(Object.keys(body.otherTools)).toEqual([
+      'count',
+      'score',
+      'sharePct',
+      'activeMs',
+      'visits',
+      'sessions'
+    ])
+    expect(body.otherTools.count).toBe(3)
+    expect(body.otherTools.score).toBeGreaterThanOrEqual(0)
+    expect(body.otherTools.sharePct).toBeGreaterThanOrEqual(0)
   })
 
   it('ignores userId query param and only ever reads/returns the session user', async () => {

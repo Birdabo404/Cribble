@@ -314,6 +314,76 @@ export interface DashboardSessionsData {
   boundaryMs: number | null
 }
 
+export interface MergedSessionsWindow {
+  sessions: NormalizedSession[]
+  events: ScoreEventWithTimestamp[]
+  boundaryMs: number | null
+}
+
+/** Shared loader behind both the analytics summary and paginated sessions. */
+export async function loadMergedSessionsWindow(
+  supabase: SupabaseClient,
+  userId: number,
+  input: {
+    timeZone: string
+    minLocalDate: string
+    maxLocalDate: string
+    rawLowerMs?: number
+    extraRawContextMs?: number
+  },
+  nowMs: number = Date.now()
+): Promise<MergedSessionsWindow> {
+  const boundaryMs = await loadRollupCoverageBoundary(supabase, nowMs)
+  const localStartMs = localDateStartUtcMs(input.minLocalDate, input.timeZone)
+  const endExclusiveMs = localDateEndExclusiveUtcMs(input.maxLocalDate, input.timeZone)
+  const rawLowerMs =
+    input.rawLowerMs ?? Math.max(0, localStartMs - (input.extraRawContextMs ?? 0))
+  const storedUpperExclusiveMs =
+    boundaryMs === null ? localStartMs : Math.min(boundaryMs, endExclusiveMs)
+  const storedLowerMs = Math.min(localStartMs, rawLowerMs)
+
+  const storedRowsPromise =
+    boundaryMs === null
+      ? Promise.resolve([] as StoredUsageSessionRow[])
+      : fetchBoundedUsageSessions(supabase, userId, storedLowerMs, storedUpperExclusiveMs)
+
+  const [storedRows, rawEvents] = await Promise.all([
+    storedRowsPromise,
+    fetchBoundedUserEvents(supabase, userId, rawLowerMs, endExclusiveMs)
+  ])
+
+  const sessions = mergeDashboardSessions({
+    stored: storedRows,
+    liveEvents: rawEvents,
+    boundaryMs,
+    timeZone: input.timeZone,
+    minLocalDate: input.minLocalDate,
+    maxLocalDate: input.maxLocalDate
+  })
+
+  return { sessions, events: rawEvents, boundaryMs }
+}
+
+export async function loadSessionsInRange(
+  supabase: SupabaseClient,
+  userId: number,
+  window: DashboardRangeWindow,
+  nowMs: number = Date.now()
+): Promise<NormalizedSession[]> {
+  const result = await loadMergedSessionsWindow(
+    supabase,
+    userId,
+    {
+      timeZone: window.timeZone,
+      minLocalDate: window.start,
+      maxLocalDate: window.end,
+      extraRawContextMs: SCORE_POLICY.sessionGapMs
+    },
+    nowMs
+  )
+  return result.sessions
+}
+
 export async function loadDashboardSessions(
   supabase: SupabaseClient,
   userId: number,
@@ -321,39 +391,17 @@ export async function loadDashboardSessions(
   nowMs: number = Date.now()
 ): Promise<DashboardSessionsData> {
   const timeZone = window.timeZone
-  const boundaryMs = await loadRollupCoverageBoundary(supabase, nowMs)
-
-  const prevStartUtcMs = localDateStartUtcMs(window.prevStart, timeZone)
-  const endExclusiveUtcMs = localDateEndExclusiveUtcMs(window.end, timeZone)
-
-  const storedUpperExclusiveMs =
-    boundaryMs === null ? prevStartUtcMs : Math.min(boundaryMs, endExclusiveUtcMs)
-
-  const storedRows =
-    boundaryMs === null
-      ? []
-      : await fetchBoundedUsageSessions(
-          supabase,
-          userId,
-          prevStartUtcMs,
-          storedUpperExclusiveMs
-        )
-
-  const rawEvents = await fetchBoundedUserEvents(
+  const { sessions, boundaryMs } = await loadMergedSessionsWindow(
     supabase,
     userId,
-    prevStartUtcMs,
-    endExclusiveUtcMs
+    {
+      timeZone,
+      minLocalDate: window.prevStart,
+      maxLocalDate: window.end,
+      rawLowerMs: localDateStartUtcMs(window.prevStart, timeZone)
+    },
+    nowMs
   )
-
-  const sessions = mergeDashboardSessions({
-    stored: storedRows,
-    liveEvents: rawEvents,
-    boundaryMs,
-    timeZone,
-    minLocalDate: window.prevStart,
-    maxLocalDate: window.end
-  })
 
   const liveFromLocalDate =
     boundaryMs === null

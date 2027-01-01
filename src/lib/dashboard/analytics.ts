@@ -25,19 +25,10 @@ import { TOP_TOOLS_ROLLUP_LIMIT } from '@/lib/userStats'
 import { filterEventsInLocalRange, isValidWrapDate } from '@/lib/wrapped/aggregate'
 import { toRangeResponsePart } from './range'
 import type { DashboardRangeResponsePart, DashboardRangeWindow } from './range'
-import {
-  fetchBoundedUsageSessions,
-  fetchBoundedUserEvents,
-  loadRollupCoverageBoundary,
-  mergeDashboardSessions,
-  type NormalizedSession,
-  type SessionsSourceInfo,
-  type StoredUsageSessionRow
-} from './sessions'
+import { loadMergedSessionsWindow } from './sessions'
+import type { NormalizedSession, SessionsSourceInfo } from './sessions'
 import {
   hourInTimeZone,
-  localDateEndExclusiveUtcMs,
-  localDateStartUtcMs,
   weekdayIndexForLocalDate,
   type DashboardTimezoneSource
 } from './timezone'
@@ -87,6 +78,15 @@ export interface DashboardToolRow {
   sessions: number
 }
 
+export interface DashboardOtherTools {
+  count: number
+  score: number
+  sharePct: number
+  activeMs: number
+  visits: number
+  sessions: number
+}
+
 export interface DashboardPatterns {
   hours: Array<{ hour: number; activeMs: number; avgActiveMs: number }>
   weekdays: Array<{ weekday: number; activeMs: number; avgActiveMs: number; days: number }>
@@ -118,6 +118,7 @@ export interface DashboardAnalyticsResponse {
   daily: DashboardDailyPoint[]
   prevDailyAverageActiveMs: number
   tools: DashboardToolRow[]
+  otherTools: DashboardOtherTools | null
   patterns: DashboardPatterns
   tokens: DashboardTokensSummary | null
   sessionsSource: SessionsSourceInfo
@@ -325,6 +326,34 @@ export function buildToolsRows(input: {
       sessions: sessionsByTool.get(tool.name) ?? 0
     }
   })
+}
+
+export function buildOtherToolsSummary(input: {
+  currentEvents: ScoreEventWithTimestamp[]
+  currentSessions: NormalizedSession[]
+}): DashboardOtherTools | null {
+  const ranked = rankToolsFromEvents(input.currentEvents)
+  const others = ranked.slice(TOP_TOOLS_ROLLUP_LIMIT)
+  if (others.length === 0) return null
+
+  const otherToolNames = new Set(others.map((tool) => tool.name))
+  const totalScore = ranked.reduce((sum, tool) => sum + tool.score, 0)
+  const score = others.reduce((sum, tool) => sum + tool.score, 0)
+  const activeMs = others.reduce((sum, tool) => sum + tool.active_ms, 0)
+  const visits = others.reduce((sum, tool) => sum + tool.visits, 0)
+  const sessions = input.currentSessions.reduce((sum, session) => {
+    const name = session.tool || resolveToolName(session.domain)
+    return sum + (otherToolNames.has(name) ? 1 : 0)
+  }, 0)
+
+  return {
+    count: others.length,
+    score,
+    sharePct: scoreSharePct(score, totalScore),
+    activeMs,
+    visits,
+    sessions
+  }
 }
 
 export function computeToolSwitches(sessions: NormalizedSession[]): number {
@@ -657,6 +686,7 @@ export function computeDashboardAnalytics(
     daily,
     prevDailyAverageActiveMs: window.days > 0 ? round2(activeMsPrev / window.days) : 0,
     tools: buildToolsRows({ currentEvents, prevEvents, currentSessions }),
+    otherTools: buildOtherToolsSummary({ currentEvents, currentSessions }),
     patterns: computePatterns({
       currentLocalItems,
       currentSessions,
@@ -739,11 +769,20 @@ export async function loadDashboardAnalyticsBundle(
   nowMs: number = Date.now()
 ): Promise<DashboardAnalyticsBundle> {
   const timeZone = timezoneResolution.timeZone
-  const prevStartUtcMs = localDateStartUtcMs(window.prevStart, timeZone)
-  const windowEndExclusiveUtcMs = localDateEndExclusiveUtcMs(window.end, timeZone)
 
-  const [boundaryMs, agentUsageResult, existenceResult] = await Promise.all([
-    loadRollupCoverageBoundary(supabase, nowMs),
+  const [sessionsWindow, agentUsageResult, existenceResult] = await Promise.all([
+    loadMergedSessionsWindow(
+      supabase,
+      userId,
+      {
+        timeZone,
+        minLocalDate: window.prevStart,
+        maxLocalDate: window.end,
+        rawLowerMs: undefined,
+        extraRawContextMs: 0
+      },
+      nowMs
+    ),
     fetchAllEventPages<DashboardAgentUsageRow>(
       (from, to) =>
         supabase
@@ -777,33 +816,7 @@ export async function loadDashboardAnalyticsBundle(
     throw new Error(`agent_usage_daily probe failed: ${existenceResult.error.message}`)
   }
 
-  const rawLowerMs = prevStartUtcMs
-  const storedUpperExclusiveMs =
-    boundaryMs === null ? prevStartUtcMs : Math.min(boundaryMs, windowEndExclusiveUtcMs)
-
-  const storedRowsPromise: Promise<StoredUsageSessionRow[]> =
-    boundaryMs === null
-      ? Promise.resolve([])
-      : fetchBoundedUsageSessions(
-          supabase,
-          userId,
-          prevStartUtcMs,
-          storedUpperExclusiveMs
-        )
-
-  const [events, storedRows] = await Promise.all([
-    fetchBoundedUserEvents(supabase, userId, rawLowerMs, windowEndExclusiveUtcMs),
-    storedRowsPromise
-  ])
-
-  const sessions = mergeDashboardSessions({
-    stored: storedRows,
-    liveEvents: events,
-    boundaryMs,
-    timeZone,
-    minLocalDate: window.prevStart,
-    maxLocalDate: window.end
-  })
+  const { events, sessions, boundaryMs } = sessionsWindow
 
   const liveFromLocalDate =
     boundaryMs === null

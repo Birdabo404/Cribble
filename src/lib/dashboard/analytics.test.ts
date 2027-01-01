@@ -4,6 +4,7 @@ import { TOP_TOOLS_ROLLUP_LIMIT } from '@/lib/userStats'
 import { rankToolsFromEvents } from '@/lib/topTools'
 import { TOOL_TAXONOMY } from '@/lib/toolTaxonomy'
 import {
+  buildOtherToolsSummary,
   buildTokensSummary,
   buildToolsRows,
   computeChangePct,
@@ -417,7 +418,70 @@ describe('dashboard tokens summary', () => {
     expect(summary.cacheHitPct).toBe(30)
     // claude-code present on 2 dates vs codex on 1 date -> top agent is Claude Code label.
     expect(summary.topAgent).toBe('Claude Code')
-    // claude-sonnet-4 vs gpt-5 both on 2 dates if claude-sonnet appears on day 1 only -> present on 1 date each -> first alpha/json order? Assert non-null string:
     expect(typeof summary.topModel).toBe('string')
+  })
+})
+
+describe('dashboard otherTools aggregation (4c)', () => {
+  it('is null when at most TOP_TOOLS_ROLLUP_LIMIT tools exist', () => {
+    expect(
+      buildOtherToolsSummary({
+        currentEvents: [
+          rawEvent('2027-01-07T10:00:00Z', 'grok.com', 60_000),
+          rawEvent('2027-01-07T20:00:00Z', 'claude.ai', 60_000)
+        ],
+        currentSessions: []
+      })
+    ).toBeNull()
+  })
+
+  it('aggregates the tools beyond TOP_TOOLS_ROLLUP_LIMIT when extra tools exist', () => {
+    const distinctToolNames = new Set<string>()
+    const domains: string[] = []
+    for (const domain of Object.keys(TOOL_TAXONOMY)) {
+      domains.push(domain)
+      const rankedProbe = rankToolsFromEvents([rawEvent('2027-01-07T10:00:00Z', domain, 60_000)])
+      for (const r of rankedProbe) distinctToolNames.add(r.name)
+      if (distinctToolNames.size > TOP_TOOLS_ROLLUP_LIMIT + 2) break
+    }
+
+    const events: ScoreEventWithTimestamp[] = []
+    domains.forEach((domain, idx) => {
+      events.push(
+        rawEvent(
+          new Date(Date.UTC(2027, 0, 7, 4, 0, 0) + (idx + 1) * 90 * 60_000).toISOString(),
+          domain,
+          60_000 + (idx + 1) * 10_000
+        )
+      )
+    })
+
+    const rankedAll = rankToolsFromEvents(events)
+    expect(rankedAll.length).toBeGreaterThan(TOP_TOOLS_ROLLUP_LIMIT)
+    const expectedOthers = rankedAll.slice(TOP_TOOLS_ROLLUP_LIMIT)
+
+    const sessions = [
+      normSession({
+        startMs: Date.parse('2027-01-07T20:00:00Z'),
+        activeMs: 10_000,
+        toolName: expectedOthers[0].name
+      }),
+      normSession({
+        startMs: Date.parse('2027-01-07T21:00:00Z'),
+        activeMs: 10_000,
+        toolName: rankedAll[0].name
+      })
+    ]
+    const summary = buildOtherToolsSummary({ currentEvents: events, currentSessions: sessions })
+    expect(summary).not.toBeNull()
+    expect(summary!.count).toBe(expectedOthers.length)
+    expect(summary!.score).toBe(expectedOthers.reduce((s, t) => s + t.score, 0))
+    expect(summary!.activeMs).toBe(expectedOthers.reduce((s, t) => s + t.active_ms, 0))
+    expect(summary!.visits).toBe(expectedOthers.reduce((s, t) => s + t.visits, 0))
+    expect(summary!.sessions).toBe(1)
+    const allScoreSum = rankedAll.reduce((s, t) => s + t.score, 0)
+    expect(summary!.sharePct).toBe(
+      Math.round((summary!.score / allScoreSum) * 10_000) / 100
+    )
   })
 })
